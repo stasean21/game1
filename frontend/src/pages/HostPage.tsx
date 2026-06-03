@@ -216,14 +216,6 @@ export function HostPage() {
             )}
           </div>
           <div style={s.actions}>
-            <button style={s.btnSecondary} onClick={openDisplay}>
-              Открыть общий экран
-            </button>
-            {gameState.teams.length < 3 && (
-              <button style={s.btnGhost} onClick={handleAddTestTeam}>
-                + Тестовая команда
-              </button>
-            )}
             <button
               style={{
                 ...s.btnPrimary,
@@ -235,6 +227,16 @@ export function HostPage() {
             >
               Начать игру →
             </button>
+            <div style={s.linkRow}>
+              <button style={s.btnLink} onClick={openDisplay}>
+                Открыть общий экран
+              </button>
+              {gameState.teams.length < 3 && (
+                <button style={s.btnLink} onClick={handleAddTestTeam}>
+                  + Тестовая команда
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -323,7 +325,7 @@ export function HostPage() {
             {gameState.currentQuestion.text}
           </p>
           <p style={{ ...s.dimmed, marginTop: "12px" }}>Ждём нажатия игроков…</p>
-          <button style={{ ...s.btnSecondary, marginTop: "8px" }} onClick={handleCloseQuestion}>
+          <button style={{ ...s.btnLink, marginTop: "8px" }} onClick={handleCloseQuestion}>
             Пропустить вопрос
           </button>
         </div>
@@ -401,7 +403,7 @@ export function HostPage() {
                 </li>
               ))}
             </ul>
-            <button style={{ ...s.btnSecondary, marginTop: "16px" }} onClick={handleNewGame}>
+            <button style={{ ...s.btnLink, marginTop: "16px" }} onClick={handleNewGame}>
               Новая игра
             </button>
           </div>
@@ -535,26 +537,25 @@ const s: Record<string, React.CSSProperties> = {
     transition: "opacity 0.15s ease",
     letterSpacing: "0.02em",
   },
-  btnSecondary: {
-    background: "rgba(255,255,255,0.04)",
-    color: "#E4E4E7",
-    border: "1px solid rgba(255,255,255,0.1)",
-    borderRadius: "7px",
-    padding: "12px",
-    fontSize: "0.95rem",
+  btnLink: {
+    background: "none",
+    border: "none",
+    borderRadius: "0px",
+    padding: "0px",
+    color: "#A1A1AA",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    fontSize: "14px",
+    fontWeight: "400",
+    lineHeight: "20px",
     cursor: "pointer",
-    width: "100%",
-    transition: "background 0.15s ease",
+    whiteSpace: "nowrap",
+    transition: "color 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
   },
-  btnGhost: {
-    background: "transparent",
-    color: "#52525B",
-    border: "1px dashed rgba(255,255,255,0.1)",
-    borderRadius: "7px",
-    padding: "10px",
-    fontSize: "0.9rem",
-    cursor: "pointer",
-    width: "100%",
+  linkRow: {
+    display: "flex",
+    gap: "24px",
+    justifyContent: "center",
+    flexWrap: "wrap",
   },
   btnCorrect: {
     background: "rgba(16,185,129,0.12)",
