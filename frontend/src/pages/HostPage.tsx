@@ -14,12 +14,9 @@ export function HostPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Локально выбранные темы (до отправки на сервер)
   const [localSelectedIds, setLocalSelectedIds] = useState<string[]>([]);
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
-  // Предотвращаем сброс выбора при каждом game:state
   const selectionInitialised = useRef(false);
-
   const hostTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -28,7 +25,6 @@ export function HostPage() {
     socket.on("disconnect", () => setConnected(false));
     socket.on("game:state", (s: PublicGameState) => {
       setGameState(s);
-      // Инициализируем выбор из состояния сервера только один раз при входе в THEME_SELECTION
       if (s.status === "THEME_SELECTION" && !selectionInitialised.current) {
         setLocalSelectedIds(s.currentRoundThemes.map((t) => t.id));
         selectionInitialised.current = true;
@@ -58,8 +54,6 @@ export function HostPage() {
     };
   }, [gameId]);
 
-  // ── Действия ─────────────────────────────────────────────────────────────
-
   function handleCreateGame() {
     setCreating(true);
     setError(null);
@@ -86,7 +80,7 @@ export function HostPage() {
       ? localSelectedIds.filter((id) => id !== themeId)
       : localSelectedIds.length < maxThemes
         ? [...localSelectedIds, themeId]
-        : localSelectedIds; // уже выбрано 5 — не добавляем
+        : localSelectedIds;
 
     setLocalSelectedIds(next);
     socket.emit("host:selectThemes", {
@@ -163,18 +157,19 @@ export function HostPage() {
     if (gameState) window.open(`/display/${gameState.gameId}`, "_blank");
   }
 
-  // ── Рендеринг ─────────────────────────────────────────────────────────────
-
   if (!gameId || !gameState) {
     return (
       <div style={s.container}>
-        <h1 style={s.title}>Своя игра</h1>
+        <h1 style={s.logo}>СВОЯ ИГРА</h1>
         <p style={s.subtitle}>Панель ведущего</p>
         {error && <p style={s.error}>{error}</p>}
         <button style={s.btnPrimary} onClick={handleCreateGame} disabled={creating}>
           {creating ? "Создаём игру…" : "Создать игру"}
         </button>
-        <p style={s.socketStatus}>Socket: {connected ? "✓" : "✗ нет связи"}</p>
+        <p style={s.socketStatus}>
+          <span style={{ color: connected ? "#10B981" : "#ef4444" }}>●</span>{" "}
+          {connected ? "Подключено" : "Нет связи"}
+        </p>
       </div>
     );
   }
@@ -182,29 +177,29 @@ export function HostPage() {
   return (
     <div style={s.container}>
       <div style={s.header}>
-        <h2 style={s.title}>Ведущий</h2>
+        <h2 style={s.logo}>Ведущий</h2>
         <span style={s.badge}>{gameState.gameId}</span>
-        <span style={{ fontSize: "0.75rem", color: "#4b5563" }}>
-          {connected ? "✓" : "✗"}
+        <span style={{ fontSize: "0.75rem", color: connected ? "#10B981" : "#ef4444" }}>
+          {connected ? "●" : "○"}
         </span>
       </div>
 
       {error && <p style={s.error}>{error}</p>}
 
-      {/* ── LOBBY ── */}
+      {/* LOBBY */}
       {gameState.status === "LOBBY" && (
         <>
           <div style={s.card}>
-            <p style={s.label}>Команды ({gameState.teams.length} / {gameState.teams.length > 0 ? "готовы" : "ожидание"})</p>
+            <p style={s.label}>Команды ({gameState.teams.length})</p>
             {gameState.teams.length === 0 ? (
               <p style={s.dimmed}>Ждём подключения команд…</p>
             ) : (
               <ul style={s.teamList}>
                 {gameState.teams.map((t) => (
                   <li key={t.id} style={s.teamItem}>
-                    <span>{t.name}</span>
+                    <span style={{ color: "#E4E4E7" }}>{t.name}</span>
                     <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ color: t.connected ? "#4ade80" : "#6b7280" }}>
+                      <span style={{ color: t.connected ? "#10B981" : "#52525B", fontSize: "0.85rem" }}>
                         {t.connected ? "● онлайн" : "○ офлайн"}
                       </span>
                       <button
@@ -225,14 +220,14 @@ export function HostPage() {
               Открыть общий экран
             </button>
             {gameState.teams.length < 3 && (
-              <button style={s.btnTest} onClick={handleAddTestTeam}>
+              <button style={s.btnGhost} onClick={handleAddTestTeam}>
                 + Тестовая команда
               </button>
             )}
             <button
               style={{
                 ...s.btnPrimary,
-                opacity: gameState.teams.length === 0 ? 0.4 : 1,
+                opacity: gameState.teams.length === 0 ? 0.35 : 1,
                 cursor: gameState.teams.length === 0 ? "not-allowed" : "pointer",
               }}
               disabled={gameState.teams.length === 0}
@@ -244,17 +239,17 @@ export function HostPage() {
         </>
       )}
 
-      {/* ── THEME_SELECTION ── */}
+      {/* THEME_SELECTION */}
       {gameState.status === "THEME_SELECTION" && (
         <>
           <div style={s.card}>
-            <p style={s.label}>
-              Раунд {gameState.currentRound} — выберите 5 тем
-            </p>
-            <p style={{ ...s.dimmed, marginBottom: "1rem" }}>
-              Выбрано: <strong style={{ color: localSelectedIds.length === 5 ? "#4ade80" : "#ffd700" }}>
+            <p style={s.label}>Раунд {gameState.currentRound} — выберите 5 тем</p>
+            <p style={{ ...s.dimmed, marginBottom: "12px" }}>
+              Выбрано:{" "}
+              <strong style={{ color: localSelectedIds.length === 5 ? "#10B981" : "#6366F1" }}>
                 {localSelectedIds.length}
-              </strong> из 5
+              </strong>{" "}
+              из 5
             </p>
             <div style={s.themeGrid}>
               {gameState.availableThemes.map((t) => {
@@ -265,14 +260,18 @@ export function HostPage() {
                     key={t.id}
                     style={{
                       ...s.themeBtn,
-                      background: selected ? "#1e40af" : "#1f2937",
-                      border: selected ? "2px solid #3b82f6" : "2px solid #374151",
-                      color: selected ? "#fff" : disabled ? "#4b5563" : "#d1d5db",
+                      background: selected
+                        ? "rgba(99,102,241,0.2)"
+                        : "rgba(255,255,255,0.04)",
+                      border: selected
+                        ? "1px solid rgba(99,102,241,0.5)"
+                        : "1px solid rgba(255,255,255,0.08)",
+                      color: selected ? "#E4E4E7" : disabled ? "#3F3F46" : "#A1A1AA",
                       cursor: disabled ? "not-allowed" : "pointer",
                     }}
                     onClick={() => !disabled && handleToggleTheme(t.id)}
                   >
-                    {selected && <span style={{ marginRight: "4px" }}>✓</span>}
+                    {selected && <span style={{ marginRight: "4px", color: "#6366F1" }}>✓</span>}
                     {t.title}
                   </button>
                 );
@@ -282,7 +281,7 @@ export function HostPage() {
           <button
             style={{
               ...s.btnPrimary,
-              opacity: localSelectedIds.length !== 5 ? 0.4 : 1,
+              opacity: localSelectedIds.length !== 5 ? 0.35 : 1,
               cursor: localSelectedIds.length !== 5 ? "not-allowed" : "pointer",
             }}
             disabled={localSelectedIds.length !== 5}
@@ -293,7 +292,7 @@ export function HostPage() {
         </>
       )}
 
-      {/* ── ROUND_BOARD — игровое поле ── */}
+      {/* ROUND_BOARD */}
       {gameState.status === "ROUND_BOARD" && (
         <GameBoard
           themes={gameState.currentRoundThemes}
@@ -303,24 +302,24 @@ export function HostPage() {
         />
       )}
 
-      {/* ── BUZZER_OPEN — кнопки активны, ждём нажатия ── */}
+      {/* BUZZER_OPEN */}
       {gameState.status === "BUZZER_OPEN" && gameState.currentQuestion && (
         <div style={s.card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <p style={s.label}>
-              {gameState.currentQuestion.themeTitle} — {gameState.currentQuestion.price} очков
+              {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
             </p>
             <span style={{
               fontSize: "1.8rem",
               fontWeight: "900",
-              color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#fff",
+              color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#6366F1",
               minWidth: "2.5rem",
               textAlign: "right",
             }}>
               {timeLeft}
             </span>
           </div>
-          <p style={{ color: "#fff", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
+          <p style={{ color: "#E4E4E7", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
             {gameState.currentQuestion.text}
           </p>
           <p style={{ ...s.dimmed, marginTop: "12px" }}>Ждём нажатия игроков…</p>
@@ -330,41 +329,35 @@ export function HostPage() {
         </div>
       )}
 
-      {/* ── PLAYER_ANSWERING — кто-то нажал ── */}
+      {/* PLAYER_ANSWERING */}
       {gameState.status === "PLAYER_ANSWERING" && gameState.currentQuestion && (() => {
         const q = gameState.currentQuestion!;
         const team = gameState.teams.find((t) => t.id === q.answeringTeamId);
         return (
           <div style={s.card}>
-            <p style={s.label}>
-              {q.themeTitle} — {q.price} очков
-            </p>
-            <p style={{ color: "#fff", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
+            <p style={s.label}>{q.themeTitle} · {q.price} очков</p>
+            <p style={{ color: "#E4E4E7", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
               {q.text}
             </p>
-            <p style={{ color: "#4ade80", fontSize: "0.85rem", margin: "6px 0 12px" }}>
+            <p style={{ color: "#10B981", fontSize: "0.85rem", margin: "6px 0 12px" }}>
               Ответ: <strong>{q.answer}</strong>
             </p>
-            <p style={{ color: "#ffd700", fontWeight: "bold", fontSize: "1.2rem", margin: "0 0 16px" }}>
+            <p style={{ color: "#6366F1", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 16px" }}>
               Отвечает: {team?.name ?? "…"}
             </p>
             <div style={s.actions}>
-              <button style={s.btnCorrect} onClick={handleMarkCorrect}>
-                ✓ Правильно
-              </button>
-              <button style={s.btnDanger} onClick={handleMarkWrong}>
-                ✗ Неправильно
-              </button>
+              <button style={s.btnCorrect} onClick={handleMarkCorrect}>✓ Правильно</button>
+              <button style={s.btnDanger} onClick={handleMarkWrong}>✗ Неправильно</button>
             </div>
           </div>
         );
       })()}
 
-      {/* ── ROUND_BREAK — перерыв между раундами ── */}
+      {/* ROUND_BREAK */}
       {gameState.status === "ROUND_BREAK" && (
         <div style={s.card}>
           <p style={s.label}>Раунд {gameState.currentRound} завершён</p>
-          <p style={{ color: "#fff", fontWeight: "bold", fontSize: "1.1rem", margin: "0 0 12px" }}>
+          <p style={{ color: "#E4E4E7", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 12px" }}>
             Итоги раунда
           </p>
           <ul style={s.teamList}>
@@ -372,10 +365,10 @@ export function HostPage() {
               .sort((a, b) => b.score - a.score)
               .map((t, i) => (
                 <li key={t.id} style={s.teamItem}>
-                  <span style={{ color: i === 0 ? "#ffd700" : "#9ca3af" }}>
+                  <span style={{ color: i === 0 ? "#6366F1" : "#A1A1AA" }}>
                     {i + 1}. {t.name}
                   </span>
-                  <span style={{ color: "#ffd700", fontWeight: "bold" }}>{t.score}</span>
+                  <span style={{ color: "#6366F1", fontWeight: "700" }}>{t.score}</span>
                 </li>
               ))}
           </ul>
@@ -387,24 +380,24 @@ export function HostPage() {
         </div>
       )}
 
-      {/* ── GAME_OVER — игра завершена ── */}
+      {/* GAME_OVER */}
       {gameState.status === "GAME_OVER" && (() => {
         const sorted = [...gameState.teams].sort((a, b) => b.score - a.score);
         const maxScore = sorted[0]?.score ?? 0;
         return (
           <div style={s.card}>
             <p style={s.label}>Игра завершена</p>
-            <p style={{ color: "#ffd700", fontWeight: "bold", fontSize: "1.1rem", margin: "0 0 12px" }}>
+            <p style={{ color: "#6366F1", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 12px" }}>
               Победитель{sorted.filter((t) => t.score === maxScore).length > 1 ? "и" : ""}:{" "}
               {sorted.filter((t) => t.score === maxScore).map((t) => t.name).join(", ")}
             </p>
             <ul style={s.teamList}>
               {sorted.map((t, i) => (
                 <li key={t.id} style={s.teamItem}>
-                  <span style={{ color: t.score === maxScore ? "#ffd700" : "#9ca3af" }}>
+                  <span style={{ color: t.score === maxScore ? "#E4E4E7" : "#A1A1AA" }}>
                     {i + 1}. {t.name}
                   </span>
-                  <span style={{ color: "#ffd700", fontWeight: "bold" }}>{t.score}</span>
+                  <span style={{ color: "#6366F1", fontWeight: "700" }}>{t.score}</span>
                 </li>
               ))}
             </ul>
@@ -415,14 +408,14 @@ export function HostPage() {
         );
       })()}
 
-      {/* ── Корректировка очков (между вопросами / раундами) ── */}
+      {/* Корректировка очков */}
       {["ROUND_BOARD", "ROUND_BREAK", "GAME_OVER"].includes(gameState.status) && gameState.teams.length > 0 && (
         <div style={{ ...s.card, maxWidth: "520px" }}>
           <p style={s.label}>Корректировка очков</p>
           {gameState.teams.map((t) => (
             <div key={t.id} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-              <span style={{ flex: 1, color: "#d1d5db", fontSize: "0.95rem" }}>{t.name}</span>
-              <span style={{ color: "#ffd700", fontWeight: "bold", minWidth: "3.5rem", textAlign: "right" }}>
+              <span style={{ flex: 1, color: "#A1A1AA", fontSize: "0.95rem" }}>{t.name}</span>
+              <span style={{ color: "#6366F1", fontWeight: "700", minWidth: "3.5rem", textAlign: "right" }}>
                 {t.score}
               </span>
               <button style={s.btnAdjust} onClick={() => handleAdjustScore(t.id, -100)}>−100</button>
@@ -440,18 +433,16 @@ export function HostPage() {
   );
 }
 
-// ── Стили ────────────────────────────────────────────────────────────────────
-
 const s: Record<string, React.CSSProperties> = {
   container: {
     minHeight: "100vh",
-    background: "#111827",
-    color: "#fff",
+    background: "#09090B",
+    color: "#E4E4E7",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    fontFamily: "sans-serif",
+    fontFamily: "'Inter', system-ui, sans-serif",
     padding: "2rem",
     gap: "1rem",
   },
@@ -462,138 +453,182 @@ const s: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     justifyContent: "center",
   },
-  title: {
+  logo: {
     fontSize: "1.8rem",
-    fontWeight: "bold",
-    color: "#ffd700",
+    fontWeight: "900",
+    color: "#E4E4E7",
     margin: 0,
+    letterSpacing: "0.05em",
   },
-  subtitle: { color: "#9ca3af", margin: 0 },
+  subtitle: {
+    color: "#A1A1AA",
+    margin: 0,
+    fontSize: "0.95rem",
+  },
   badge: {
-    background: "#1e3a5f",
-    border: "1px solid #3b82f6",
-    borderRadius: "8px",
+    background: "rgba(99,102,241,0.15)",
+    border: "1px solid rgba(99,102,241,0.4)",
+    borderRadius: "7px",
     padding: "4px 12px",
     fontSize: "1rem",
-    color: "#93c5fd",
-    fontWeight: "bold",
+    color: "#6366F1",
+    fontWeight: "700",
     letterSpacing: "0.1em",
   },
   card: {
-    background: "#1f2937",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.08)",
     borderRadius: "12px",
-    padding: "1rem 1.5rem",
+    padding: "18px",
     width: "100%",
     maxWidth: "520px",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
   },
   label: {
-    color: "#9ca3af",
-    fontSize: "0.8rem",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.05em",
-    margin: "0 0 6px",
+    color: "#A1A1AA",
+    fontSize: "0.75rem",
+    textTransform: "uppercase",
+    letterSpacing: "0.08em",
+    margin: "0 0 8px",
+    fontWeight: "600",
   },
-  dimmed: { color: "#6b7280", margin: 0, fontSize: "0.9rem" },
-  teamList: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" as const, gap: "4px" },
-  teamItem: { display: "flex", justifyContent: "space-between", fontSize: "1rem" },
-  actions: { display: "flex", flexDirection: "column" as const, gap: "0.75rem", width: "100%", maxWidth: "520px" },
-  btnPrimary: {
-    background: "#2563eb",
-    color: "#fff",
-    border: "none",
-    borderRadius: "10px",
-    padding: "14px",
-    fontSize: "1.1rem",
-    fontWeight: "bold",
-    cursor: "pointer",
+  dimmed: {
+    color: "#52525B",
+    margin: 0,
+    fontSize: "0.9rem",
+  },
+  teamList: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  teamItem: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    fontSize: "1rem",
+    padding: "6px 0",
+    borderBottom: "1px solid rgba(255,255,255,0.04)",
+  },
+  actions: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.75rem",
     width: "100%",
     maxWidth: "520px",
   },
-  btnSecondary: {
-    background: "#374151",
-    color: "#fff",
-    border: "1px solid #4b5563",
-    borderRadius: "10px",
-    padding: "12px",
+  btnPrimary: {
+    background: "#6366F1",
+    color: "#F4F4F5",
+    border: "none",
+    borderRadius: "7px",
+    padding: "14px",
     fontSize: "1rem",
+    fontWeight: "600",
     cursor: "pointer",
     width: "100%",
+    maxWidth: "520px",
+    transition: "opacity 0.15s ease",
+    letterSpacing: "0.02em",
   },
-  btnTest: {
+  btnSecondary: {
+    background: "rgba(255,255,255,0.04)",
+    color: "#E4E4E7",
+    border: "1px solid rgba(255,255,255,0.1)",
+    borderRadius: "7px",
+    padding: "12px",
+    fontSize: "0.95rem",
+    cursor: "pointer",
+    width: "100%",
+    transition: "background 0.15s ease",
+  },
+  btnGhost: {
     background: "transparent",
-    color: "#6b7280",
-    border: "1px dashed #374151",
-    borderRadius: "10px",
+    color: "#52525B",
+    border: "1px dashed rgba(255,255,255,0.1)",
+    borderRadius: "7px",
     padding: "10px",
     fontSize: "0.9rem",
     cursor: "pointer",
     width: "100%",
   },
   btnCorrect: {
-    background: "#15803d",
-    color: "#fff",
-    border: "none",
-    borderRadius: "10px",
+    background: "rgba(16,185,129,0.12)",
+    color: "#10B981",
+    border: "1px solid rgba(16,185,129,0.4)",
+    borderRadius: "7px",
     padding: "14px",
-    fontSize: "1.1rem",
-    fontWeight: "bold",
+    fontSize: "1rem",
+    fontWeight: "600",
     cursor: "pointer",
     width: "100%",
     maxWidth: "520px",
   },
   btnDanger: {
-    background: "#7f1d1d",
-    color: "#fff",
-    border: "none",
-    borderRadius: "10px",
+    background: "rgba(239,68,68,0.1)",
+    color: "#f87171",
+    border: "1px solid rgba(239,68,68,0.35)",
+    borderRadius: "7px",
     padding: "14px",
-    fontSize: "1.1rem",
-    fontWeight: "bold",
+    fontSize: "1rem",
+    fontWeight: "600",
     cursor: "pointer",
     width: "100%",
     maxWidth: "520px",
   },
   themeGrid: {
     display: "flex",
-    flexWrap: "wrap" as const,
+    flexWrap: "wrap",
     gap: "8px",
   },
   themeBtn: {
-    borderRadius: "8px",
+    borderRadius: "7px",
     padding: "8px 14px",
     fontSize: "0.9rem",
-    fontWeight: "bold",
-    transition: "all 0.15s ease",
+    fontWeight: "600",
+    transition: "all 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+    fontFamily: "'Inter', system-ui, sans-serif",
   },
   error: {
     color: "#f87171",
-    background: "#1f1414",
-    border: "1px solid #7f1d1d",
-    borderRadius: "8px",
+    background: "rgba(239,68,68,0.08)",
+    border: "1px solid rgba(239,68,68,0.3)",
+    borderRadius: "7px",
     padding: "8px 12px",
     maxWidth: "520px",
-    textAlign: "center" as const,
+    textAlign: "center",
     width: "100%",
+    fontSize: "0.9rem",
   },
-  socketStatus: { color: "#4b5563", fontSize: "0.75rem", margin: "0.25rem 0 0" },
+  socketStatus: {
+    color: "#52525B",
+    fontSize: "0.75rem",
+    margin: "0.25rem 0 0",
+  },
   btnRemove: {
     background: "transparent",
-    color: "#6b7280",
-    border: "1px solid #374151",
+    color: "#52525B",
+    border: "1px solid rgba(255,255,255,0.08)",
     borderRadius: "6px",
     padding: "2px 8px",
     fontSize: "1rem",
     cursor: "pointer",
     lineHeight: 1,
+    fontFamily: "'Inter', system-ui, sans-serif",
   },
   btnAdjust: {
-    background: "#1f2937",
-    color: "#9ca3af",
-    border: "1px solid #374151",
+    background: "rgba(255,255,255,0.04)",
+    color: "#A1A1AA",
+    border: "1px solid rgba(255,255,255,0.08)",
     borderRadius: "6px",
     padding: "4px 10px",
     fontSize: "0.85rem",
-    fontWeight: "bold",
+    fontWeight: "600",
     cursor: "pointer",
+    fontFamily: "'Inter', system-ui, sans-serif",
   },
 };

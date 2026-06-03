@@ -7,7 +7,6 @@ type Props = {
   themes: Theme[];
   teams: Team[];
   currentRound: number;
-  /** Передай обработчик только на панели ведущего */
   onQuestionClick?: (questionId: string) => void;
 };
 
@@ -16,14 +15,14 @@ export function GameBoard({ themes, teams, currentRound, onQuestionClick }: Prop
 
   return (
     <div style={s.wrapper}>
-      {/* Очки команд */}
+      {/* Scores */}
       <div style={s.scoreBar}>
         {teams.map((t) => (
           <div key={t.id} style={s.scoreItem}>
             <span style={s.scoreName}>{t.name}</span>
             <span style={{
               ...s.scoreValue,
-              color: t.score < 0 ? "#f87171" : "#ffd700",
+              color: t.score < 0 ? "#f87171" : "#6366F1",
             }}>
               {t.score > 0 ? `+${t.score}` : t.score}
             </span>
@@ -31,19 +30,16 @@ export function GameBoard({ themes, teams, currentRound, onQuestionClick }: Prop
         ))}
       </div>
 
-      {/* Номер раунда */}
       <p style={s.roundLabel}>Раунд {currentRound}</p>
 
-      {/* Поле */}
+      {/* Board */}
       <div style={s.grid}>
         {themes.map((theme) => (
           <div key={theme.id} style={s.row}>
-            {/* Название темы */}
             <div style={s.themeCell}>
               <span style={s.themeName}>{theme.title}</span>
             </div>
 
-            {/* Ячейки вопросов (сортируем по цене) */}
             {[...theme.questions]
               .sort((a, b) => a.price - b.price)
               .map((q) => {
@@ -58,33 +54,42 @@ export function GameBoard({ themes, teams, currentRound, onQuestionClick }: Prop
                     style={{
                       ...s.questionCell,
                       background: isOpened
-                        ? "#1e3a8a"
+                        ? "rgba(99,102,241,0.25)"
                         : isAvailable
-                          ? "#1a3560"
-                          : "#0d1117",
-                      cursor: clickable ? "pointer" : "default",
+                          ? "rgba(99,102,241,0.08)"
+                          : "rgba(255,255,255,0.02)",
+                      border: isOpened
+                        ? "1px solid rgba(99,102,241,0.6)"
+                        : isAvailable
+                          ? "1px solid rgba(99,102,241,0.2)"
+                          : "1px solid rgba(255,255,255,0.03)",
                       boxShadow: isOpened
-                        ? "inset 0 0 0 2px #60a5fa"
-                        : isAvailable
-                          ? "inset 0 0 0 1px rgba(255,255,255,0.08)"
-                          : "none",
+                        ? "rgba(99,102,241,0.2) 0px 0px 20px 0px"
+                        : "none",
+                      cursor: clickable ? "pointer" : "default",
                     }}
                     onClick={() => clickable && onQuestionClick(q.id)}
                     onMouseEnter={(e) => {
                       if (clickable) {
-                        (e.currentTarget as HTMLDivElement).style.background = "#1e4080";
+                        (e.currentTarget as HTMLDivElement).style.background =
+                          "rgba(99,102,241,0.18)";
+                        (e.currentTarget as HTMLDivElement).style.border =
+                          "1px solid rgba(99,102,241,0.4)";
                       }
                     }}
                     onMouseLeave={(e) => {
                       if (clickable) {
-                        (e.currentTarget as HTMLDivElement).style.background = "#1a3560";
+                        (e.currentTarget as HTMLDivElement).style.background =
+                          "rgba(99,102,241,0.08)";
+                        (e.currentTarget as HTMLDivElement).style.border =
+                          "1px solid rgba(99,102,241,0.2)";
                       }
                     }}
                   >
                     {!isUsed && (
                       <span style={{
                         ...s.priceText,
-                        color: isOpened ? "#93c5fd" : "#ffd700",
+                        color: isOpened ? "#818CF8" : "#6366F1",
                         opacity: isOpened ? 0.7 : 1,
                       }}>
                         {q.price}
@@ -111,12 +116,19 @@ const s: Record<string, React.CSSProperties> = {
     gap: "clamp(0.5rem, 1.5vh, 1.2rem)",
     width: "100%",
     maxWidth: "1200px",
+    fontFamily: "'Inter', system-ui, sans-serif",
   },
   scoreBar: {
     display: "flex",
     gap: "clamp(1.5rem, 4vw, 4rem)",
     flexWrap: "wrap",
     justifyContent: "center",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.08)",
+    borderRadius: "12px",
+    padding: "16px 32px",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
   },
   scoreItem: {
     display: "flex",
@@ -125,23 +137,23 @@ const s: Record<string, React.CSSProperties> = {
     gap: "2px",
   },
   scoreName: {
-    fontSize: "clamp(0.85rem, 1.5vw, 1.2rem)",
-    color: "#93c5fd",
-    fontWeight: "bold",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.05em",
+    fontSize: "clamp(0.75rem, 1.2vw, 1rem)",
+    color: "#A1A1AA",
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
   },
   scoreValue: {
     fontSize: "clamp(1.4rem, 3vw, 2.4rem)",
     fontWeight: "900",
-    fontFamily: "'Arial Black', sans-serif",
   },
   roundLabel: {
-    fontSize: "clamp(0.75rem, 1.2vw, 1rem)",
-    color: "#4b5563",
+    fontSize: "clamp(0.7rem, 1vw, 0.9rem)",
+    color: "#3F3F46",
     margin: 0,
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.1em",
+    textTransform: "uppercase",
+    letterSpacing: "0.12em",
+    fontWeight: "600",
   },
   grid: {
     display: "flex",
@@ -157,37 +169,39 @@ const s: Record<string, React.CSSProperties> = {
     width: THEME_WIDTH,
     minWidth: THEME_WIDTH,
     height: CELL_HEIGHT,
-    background: "#0f2040",
-    borderRadius: "6px",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.06)",
+    borderRadius: "8px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     padding: "0 10px",
-    boxSizing: "border-box" as const,
+    boxSizing: "border-box",
+    backdropFilter: "blur(12px)",
   },
   themeName: {
-    fontSize: "clamp(0.7rem, 1.2vw, 1rem)",
-    fontWeight: "bold",
-    color: "#fff",
-    textAlign: "center" as const,
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.04em",
+    fontSize: "clamp(0.65rem, 1.1vw, 0.9rem)",
+    fontWeight: "600",
+    color: "#A1A1AA",
+    textAlign: "center",
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
     lineHeight: 1.2,
-    wordBreak: "break-word" as const,
+    wordBreak: "break-word",
   },
   questionCell: {
     flex: 1,
     height: CELL_HEIGHT,
-    borderRadius: "6px",
+    borderRadius: "8px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    transition: "background 0.12s ease",
-    userSelect: "none" as const,
+    transition: "background 0.15s cubic-bezier(0.4,0,0.2,1), border 0.15s ease, box-shadow 0.15s ease",
+    userSelect: "none",
   },
   priceText: {
     fontSize: "clamp(1rem, 2.5vw, 2rem)",
     fontWeight: "900",
-    fontFamily: "'Arial Black', sans-serif",
+    transition: "color 0.15s ease",
   },
 };

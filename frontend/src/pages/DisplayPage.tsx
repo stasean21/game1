@@ -23,11 +23,9 @@ export function DisplayPage() {
     socket.on("game:state", (state: PublicGameState) => {
       const prev = prevStateRef.current;
       if (prev) {
-        // Кто-то нажал бузер
         if (prev.status === "BUZZER_OPEN" && state.status === "PLAYER_ANSWERING") {
           sounds.playBuzz();
         }
-        // Изменение очков
         for (const team of state.teams) {
           const prevTeam = prev.teams.find((t) => t.id === team.id);
           if (prevTeam && team.score > prevTeam.score) sounds.playCorrect();
@@ -70,37 +68,34 @@ export function DisplayPage() {
 
   return (
     <div style={s.container}>
-      {/* Заголовок */}
       <h1 style={s.gameTitle}>СВОЯ ИГРА</h1>
 
-      {/* Статус LOBBY */}
+      {/* LOBBY */}
       {gameState.status === "LOBBY" && (
         <div style={s.lobbyLayout}>
-          {/* QR-код */}
-          <div style={s.qrBlock}>
+          <div style={s.card}>
             <p style={s.scanText}>Сканируйте QR-код для входа</p>
             <div style={s.qrWrapper}>
               <QRCodeSVG
                 value={playerUrl}
-                size={220}
-                bgColor="#0a1628"
-                fgColor="#ffffff"
+                size={200}
+                bgColor="#09090B"
+                fgColor="#E4E4E7"
                 level="M"
               />
             </div>
-            <p style={s.gameCode}>Код игры: {gameState.gameId}</p>
+            <p style={s.gameCode}>{gameState.gameId}</p>
             <p style={s.urlHint}>{playerUrl}</p>
           </div>
 
-          {/* Список команд */}
-          <div style={s.teamsBlock}>
-            <h2 style={s.teamsTitle}>Подключённые команды</h2>
+          <div style={s.card}>
+            <h2 style={s.cardTitle}>Подключённые команды</h2>
             <ul style={s.teamsList}>
               {Array.from({ length: 3 }).map((_, i) => {
                 const team = gameState.teams[i];
                 return (
                   <li key={i} style={s.teamRow}>
-                    <span style={s.teamNumber}>{i + 1}.</span>
+                    <span style={s.teamNumber}>{i + 1}</span>
                     {team ? (
                       <span style={s.teamName}>{team.name}</span>
                     ) : (
@@ -117,10 +112,10 @@ export function DisplayPage() {
       {/* THEME_SELECTION */}
       {gameState.status === "THEME_SELECTION" && (
         <div style={s.themeSelectionLayout}>
-          <h2 style={s.roundTitle}>
+          <h2 style={s.sectionTitle}>
             Раунд {gameState.currentRound} — Выбор тем
           </h2>
-          <p style={s.roundSubtitle}>
+          <p style={s.sectionSubtitle}>
             Ведущий выбирает 5 тем из {gameState.availableThemes.length} доступных
           </p>
           <div style={s.themeGrid}>
@@ -130,13 +125,18 @@ export function DisplayPage() {
                 <div
                   key={t.id}
                   style={{
-                    ...s.themeCard,
-                    background: selected ? "#1e40af" : "#132040",
-                    border: selected ? "2px solid #3b82f6" : "2px solid #1e3a5f",
+                    ...s.themeChip,
+                    background: selected
+                      ? "rgba(99, 102, 241, 0.25)"
+                      : "rgba(255, 255, 255, 0.04)",
+                    border: selected
+                      ? "1px solid rgba(99, 102, 241, 0.6)"
+                      : "1px solid rgba(255, 255, 255, 0.08)",
+                    color: selected ? "#E4E4E7" : "#A1A1AA",
                     transform: selected ? "scale(1.04)" : "scale(1)",
                   }}
                 >
-                  {selected && <span style={s.checkmark}>✓</span>}
+                  {selected && <span style={{ color: "#6366F1", marginRight: "6px" }}>✓</span>}
                   <span>{t.title}</span>
                 </div>
               );
@@ -144,14 +144,14 @@ export function DisplayPage() {
           </div>
           <p style={s.selectedCount}>
             Выбрано:{" "}
-            <strong style={{ color: gameState.currentRoundThemes.length === 5 ? "#4ade80" : "#ffd700" }}>
+            <strong style={{ color: gameState.currentRoundThemes.length === 5 ? "#10B981" : "#6366F1" }}>
               {gameState.currentRoundThemes.length} / 5
             </strong>
           </p>
         </div>
       )}
 
-      {/* ROUND_BOARD — игровое поле */}
+      {/* ROUND_BOARD */}
       {gameState.status === "ROUND_BOARD" && (
         <GameBoard
           themes={gameState.currentRoundThemes}
@@ -160,24 +160,27 @@ export function DisplayPage() {
         />
       )}
 
-      {/* BUZZER_OPEN — вопрос открыт, кнопка активна */}
+      {/* BUZZER_OPEN */}
       {gameState.status === "BUZZER_OPEN" && gameState.currentQuestion && (
         <div style={s.questionLayout}>
           <p style={s.questionMeta}>
-            {gameState.currentQuestion.themeTitle} — {gameState.currentQuestion.price} очков
+            {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
           </p>
           <p style={s.questionText}>{gameState.currentQuestion.text}</p>
           <div style={{
             ...s.timerRing,
-            color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#fff",
-            borderColor: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#374151",
+            color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#E4E4E7",
+            borderColor: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "rgba(99,102,241,0.5)",
+            boxShadow: timeLeft <= 5
+              ? "0 0 20px rgba(239,68,68,0.3)"
+              : "rgba(99,102,241,0.2) 0px 0px 20px 0px",
           }}>
             {timeLeft}
           </div>
         </div>
       )}
 
-      {/* PLAYER_ANSWERING — кто-то нажал */}
+      {/* PLAYER_ANSWERING */}
       {gameState.status === "PLAYER_ANSWERING" && gameState.currentQuestion && (() => {
         const team = gameState.teams.find(
           (t) => t.id === gameState.currentQuestion!.answeringTeamId
@@ -185,27 +188,27 @@ export function DisplayPage() {
         return (
           <div style={s.questionLayout}>
             <p style={s.questionMeta}>
-              {gameState.currentQuestion.themeTitle} — {gameState.currentQuestion.price} очков
+              {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
             </p>
             <p style={s.questionText}>{gameState.currentQuestion.text}</p>
             <div style={s.answeringBadge}>
-              Отвечает: <strong>{team?.name ?? "…"}</strong>
+              Отвечает: <strong style={{ color: "#E4E4E7" }}>{team?.name ?? "…"}</strong>
             </div>
           </div>
         );
       })()}
 
-      {/* ROUND_BREAK — перерыв между раундами */}
+      {/* ROUND_BREAK */}
       {gameState.status === "ROUND_BREAK" && (
-        <div style={s.roundBreakLayout}>
-          <p style={s.roundBreakEyebrow}>РАУНД {gameState.currentRound} ЗАВЕРШЁН</p>
-          <h2 style={s.roundBreakTitle}>Итоги раунда</h2>
+        <div style={s.centeredLayout}>
+          <p style={s.eyebrow}>РАУНД {gameState.currentRound} ЗАВЕРШЁН</p>
+          <h2 style={s.sectionTitle}>Итоги раунда</h2>
           <div style={s.scoreBoardList}>
             {[...gameState.teams]
               .sort((a, b) => b.score - a.score)
               .map((t, i) => (
                 <div key={t.id} style={s.scoreBoardRow}>
-                  <span style={{ ...s.scoreBoardPos, color: i === 0 ? "#ffd700" : "#9ca3af" }}>
+                  <span style={{ ...s.scoreBoardPos, color: i === 0 ? "#6366F1" : "#A1A1AA" }}>
                     {i + 1}
                   </span>
                   <span style={s.scoreBoardName}>{t.name}</span>
@@ -213,35 +216,37 @@ export function DisplayPage() {
                 </div>
               ))}
           </div>
-          <p style={s.waitingHost}>Ведущий запустит следующий раунд…</p>
+          <p style={s.waiting}>Ведущий запустит следующий раунд…</p>
         </div>
       )}
 
-      {/* GAME_OVER — финальный экран */}
+      {/* GAME_OVER */}
       {gameState.status === "GAME_OVER" && (() => {
         const sorted = [...gameState.teams].sort((a, b) => b.score - a.score);
         const maxScore = sorted[0]?.score ?? 0;
         const medals = ["🥇", "🥈", "🥉"];
         return (
-          <div style={s.gameOverLayout}>
-            <p style={s.gameOverEyebrow}>ИГРА ЗАВЕРШЕНА</p>
+          <div style={s.centeredLayout}>
+            <p style={s.eyebrow}>ИГРА ЗАВЕРШЕНА</p>
             <h1 className="winner-name" style={s.gameOverTitle}>
               {sorted
                 .filter((t) => t.score === maxScore)
                 .map((t) => t.name)
                 .join(" & ")}
             </h1>
-            <p className="fade-in-up" style={{ color: "#93c5fd", fontSize: "1.4rem", margin: "0 0 2.5rem" }}>
+            <p className="fade-in-up" style={{ color: "#06B6D4", fontSize: "1.4rem", margin: "0 0 2.5rem" }}>
               {sorted.filter((t) => t.score === maxScore).length > 1 ? "Ничья!" : "Победитель!"}
             </p>
             <div style={s.scoreBoardList}>
               {sorted.map((t, i) => (
                 <div key={t.id} style={s.scoreBoardRow}>
                   <span style={s.scoreBoardPos}>{medals[i] ?? `${i + 1}.`}</span>
-                  <span style={{ ...s.scoreBoardName, color: t.score === maxScore ? "#ffd700" : "#fff" }}>
+                  <span style={{ ...s.scoreBoardName, color: t.score === maxScore ? "#E4E4E7" : "#A1A1AA" }}>
                     {t.name}
                   </span>
-                  <span style={s.scoreBoardScore}>{t.score}</span>
+                  <span style={{ ...s.scoreBoardScore, color: t.score === maxScore ? "#6366F1" : "#A1A1AA" }}>
+                    {t.score}
+                  </span>
                 </div>
               ))}
             </div>
@@ -249,7 +254,6 @@ export function DisplayPage() {
         );
       })()}
 
-      {/* Неизвестные статусы */}
       {!["LOBBY", "THEME_SELECTION", "ROUND_BOARD", "QUESTION_OPENED",
           "BUZZER_OPEN", "PLAYER_ANSWERING", "ROUND_BREAK", "GAME_OVER"].includes(gameState.status) && (
         <p style={s.waiting}>Статус: {gameState.status}</p>
@@ -258,81 +262,82 @@ export function DisplayPage() {
   );
 }
 
+const card: React.CSSProperties = {
+  background: "rgba(9, 9, 11, 0.8)",
+  border: "1px solid rgba(255, 255, 255, 0.08)",
+  borderRadius: "12px",
+  padding: "18px",
+  backdropFilter: "blur(12px)",
+  boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
+};
+
 const s: Record<string, React.CSSProperties> = {
   container: {
     minHeight: "100vh",
-    background: "#0a1628",
-    color: "#fff",
+    background: "#09090B",
+    color: "#E4E4E7",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    fontFamily: "'Arial Black', 'Arial Bold', sans-serif",
+    fontFamily: "'Inter', system-ui, sans-serif",
     padding: "2rem",
   },
   gameTitle: {
     fontSize: "clamp(2.5rem, 6vw, 5rem)",
     fontWeight: "900",
-    color: "#ffd700",
+    color: "#E4E4E7",
     letterSpacing: "0.15em",
-    textShadow: "0 0 30px rgba(255,215,0,0.4)",
+    textShadow: "0 0 40px rgba(99,102,241,0.35)",
     margin: "0 0 2rem",
     textAlign: "center",
   },
   lobbyLayout: {
     display: "flex",
-    gap: "4rem",
+    gap: "24px",
     alignItems: "flex-start",
     flexWrap: "wrap",
     justifyContent: "center",
     width: "100%",
     maxWidth: "1000px",
   },
-  qrBlock: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "0.75rem",
-  },
+  card,
   scanText: {
-    fontSize: "1.4rem",
-    color: "#93c5fd",
-    margin: 0,
+    fontSize: "1.2rem",
+    color: "#A1A1AA",
+    margin: "0 0 16px",
     textAlign: "center",
-    fontWeight: "bold",
+    fontWeight: "600",
   },
   qrWrapper: {
-    background: "#0a1628",
-    border: "4px solid #1e40af",
-    borderRadius: "16px",
+    background: "#09090B",
+    border: "1px solid rgba(99,102,241,0.4)",
+    borderRadius: "12px",
     padding: "16px",
+    display: "inline-block",
+    boxShadow: "rgba(99,102,241,0.2) 0px 0px 20px 0px",
   },
   gameCode: {
-    fontSize: "1.8rem",
-    color: "#ffd700",
-    fontWeight: "bold",
-    letterSpacing: "0.2em",
-    margin: 0,
+    fontSize: "2rem",
+    color: "#6366F1",
+    fontWeight: "900",
+    letterSpacing: "0.25em",
+    margin: "16px 0 4px",
+    textAlign: "center",
   },
   urlHint: {
-    fontSize: "0.85rem",
-    color: "#4b5563",
+    fontSize: "0.8rem",
+    color: "#52525B",
     margin: 0,
     wordBreak: "break-all",
     textAlign: "center",
     maxWidth: "260px",
   },
-  teamsBlock: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-    minWidth: "260px",
-  },
-  teamsTitle: {
-    fontSize: "1.4rem",
-    color: "#93c5fd",
-    margin: 0,
-    fontWeight: "bold",
+  cardTitle: {
+    fontSize: "1.2rem",
+    color: "#E4E4E7",
+    margin: "0 0 16px",
+    fontWeight: "700",
   },
   teamsList: {
     listStyle: "none",
@@ -340,36 +345,37 @@ const s: Record<string, React.CSSProperties> = {
     padding: 0,
     display: "flex",
     flexDirection: "column",
-    gap: "0.75rem",
+    gap: "8px",
+    minWidth: "240px",
   },
   teamRow: {
     display: "flex",
     alignItems: "center",
-    gap: "0.75rem",
-    background: "#132040",
-    border: "1px solid #1e3a5f",
-    borderRadius: "10px",
+    gap: "12px",
+    background: "rgba(255,255,255,0.04)",
+    border: "1px solid rgba(255,255,255,0.06)",
+    borderRadius: "8px",
     padding: "12px 16px",
   },
   teamNumber: {
-    fontSize: "1.4rem",
-    color: "#4b5563",
-    fontWeight: "bold",
-    minWidth: "24px",
+    fontSize: "1rem",
+    color: "#52525B",
+    fontWeight: "700",
+    minWidth: "20px",
   },
   teamName: {
-    fontSize: "1.4rem",
-    color: "#fff",
-    fontWeight: "bold",
+    fontSize: "1.2rem",
+    color: "#E4E4E7",
+    fontWeight: "600",
   },
   teamEmpty: {
-    fontSize: "1.2rem",
-    color: "#374151",
+    fontSize: "1rem",
+    color: "#3F3F46",
     fontStyle: "italic",
   },
   waiting: {
-    color: "#6b7280",
-    fontSize: "1.2rem",
+    color: "#52525B",
+    fontSize: "1rem",
   },
   errorText: {
     color: "#f87171",
@@ -383,16 +389,16 @@ const s: Record<string, React.CSSProperties> = {
     width: "100%",
     maxWidth: "1100px",
   },
-  roundTitle: {
+  sectionTitle: {
     fontSize: "clamp(1.8rem, 4vw, 3rem)",
     fontWeight: "900",
-    color: "#ffd700",
+    color: "#E4E4E7",
     margin: 0,
     textAlign: "center",
   },
-  roundSubtitle: {
-    fontSize: "1.2rem",
-    color: "#93c5fd",
+  sectionSubtitle: {
+    fontSize: "1.1rem",
+    color: "#A1A1AA",
     margin: 0,
     textAlign: "center",
   },
@@ -402,24 +408,18 @@ const s: Record<string, React.CSSProperties> = {
     gap: "12px",
     justifyContent: "center",
   },
-  themeCard: {
-    borderRadius: "12px",
-    padding: "14px 20px",
-    fontSize: "1.1rem",
-    fontWeight: "bold",
-    color: "#fff",
-    transition: "all 0.2s ease",
+  themeChip: {
+    borderRadius: "8px",
+    padding: "10px 18px",
+    fontSize: "1rem",
+    fontWeight: "600",
+    transition: "all 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
     display: "flex",
     alignItems: "center",
-    gap: "6px",
-  },
-  checkmark: {
-    color: "#93c5fd",
-    fontSize: "1rem",
   },
   selectedCount: {
-    fontSize: "1.4rem",
-    color: "#9ca3af",
+    fontSize: "1.2rem",
+    color: "#A1A1AA",
     margin: 0,
   },
   questionLayout: {
@@ -432,66 +432,56 @@ const s: Record<string, React.CSSProperties> = {
     padding: "2rem",
   },
   questionMeta: {
-    fontSize: "clamp(1.1rem, 2vw, 1.8rem)",
-    color: "#93c5fd",
-    fontWeight: "bold",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.08em",
+    fontSize: "clamp(1rem, 2vw, 1.6rem)",
+    color: "#06B6D4",
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: "0.1em",
     margin: 0,
   },
   questionText: {
     fontSize: "clamp(1.8rem, 4.5vw, 4rem)",
     fontWeight: "900",
-    color: "#fff",
-    textAlign: "center" as const,
+    color: "#E4E4E7",
+    textAlign: "center",
     lineHeight: 1.3,
     margin: 0,
-    textShadow: "0 2px 30px rgba(255,255,255,0.15)",
+    textShadow: "0 2px 30px rgba(255,255,255,0.08)",
   },
   timerRing: {
     width: "clamp(80px, 12vw, 130px)",
     height: "clamp(80px, 12vw, 130px)",
     borderRadius: "50%",
-    border: "4px solid",
+    border: "3px solid",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: "clamp(2rem, 5vw, 4rem)",
     fontWeight: "900",
-    fontFamily: "'Arial Black', sans-serif",
-    transition: "color 0.3s, border-color 0.3s",
+    transition: "color 0.3s, border-color 0.3s, box-shadow 0.3s",
+    background: "rgba(9,9,11,0.8)",
+    backdropFilter: "blur(12px)",
   },
-  roundBreakLayout: {
+  centeredLayout: {
     display: "flex",
-    flexDirection: "column" as const,
+    flexDirection: "column",
     alignItems: "center",
     gap: "1.5rem",
     width: "100%",
     maxWidth: "700px",
   },
-  roundBreakEyebrow: {
-    fontSize: "clamp(1rem, 2vw, 1.6rem)",
-    color: "#93c5fd",
-    fontWeight: "bold",
-    letterSpacing: "0.12em",
-    textTransform: "uppercase" as const,
-    margin: 0,
-  },
-  roundBreakTitle: {
-    fontSize: "clamp(2rem, 5vw, 4rem)",
-    fontWeight: "900",
-    color: "#ffd700",
-    margin: 0,
-  },
-  waitingHost: {
-    color: "#4b5563",
-    fontSize: "1rem",
+  eyebrow: {
+    fontSize: "clamp(0.85rem, 1.5vw, 1.2rem)",
+    color: "#A1A1AA",
+    fontWeight: "600",
+    letterSpacing: "0.15em",
+    textTransform: "uppercase",
     margin: 0,
   },
   scoreBoardList: {
     display: "flex",
-    flexDirection: "column" as const,
-    gap: "12px",
+    flexDirection: "column",
+    gap: "8px",
     width: "100%",
     maxWidth: "560px",
   },
@@ -499,60 +489,48 @@ const s: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     gap: "1rem",
-    background: "#132040",
-    border: "1px solid #1e3a5f",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.08)",
     borderRadius: "12px",
     padding: "14px 20px",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
   },
   scoreBoardPos: {
-    fontSize: "1.6rem",
+    fontSize: "1.4rem",
     fontWeight: "900",
     minWidth: "2rem",
-    textAlign: "center" as const,
+    textAlign: "center",
   },
   scoreBoardName: {
     flex: 1,
-    fontSize: "clamp(1.2rem, 2.5vw, 1.8rem)",
-    fontWeight: "bold",
-    color: "#fff",
+    fontSize: "clamp(1.1rem, 2.5vw, 1.6rem)",
+    fontWeight: "700",
+    color: "#E4E4E7",
   },
   scoreBoardScore: {
-    fontSize: "clamp(1.4rem, 3vw, 2.2rem)",
+    fontSize: "clamp(1.2rem, 3vw, 2rem)",
     fontWeight: "900",
-    color: "#ffd700",
-  },
-  gameOverLayout: {
-    display: "flex",
-    flexDirection: "column" as const,
-    alignItems: "center",
-    gap: "1rem",
-    width: "100%",
-    maxWidth: "700px",
-  },
-  gameOverEyebrow: {
-    fontSize: "clamp(1rem, 2vw, 1.6rem)",
-    color: "#93c5fd",
-    fontWeight: "bold",
-    letterSpacing: "0.15em",
-    textTransform: "uppercase" as const,
-    margin: 0,
+    color: "#6366F1",
   },
   gameOverTitle: {
     fontSize: "clamp(2.5rem, 7vw, 5.5rem)",
     fontWeight: "900",
-    color: "#ffd700",
-    textAlign: "center" as const,
-    textShadow: "0 0 40px rgba(255,215,0,0.5)",
+    color: "#E4E4E7",
+    textAlign: "center",
+    textShadow: "0 0 40px rgba(99,102,241,0.5)",
     margin: 0,
     lineHeight: 1.1,
   },
   answeringBadge: {
-    background: "#1e3a8a",
-    border: "2px solid #3b82f6",
-    borderRadius: "16px",
+    background: "rgba(99,102,241,0.15)",
+    border: "1px solid rgba(99,102,241,0.5)",
+    borderRadius: "12px",
     padding: "clamp(12px, 2vw, 24px) clamp(24px, 4vw, 48px)",
     fontSize: "clamp(1.4rem, 3vw, 2.8rem)",
-    color: "#fff",
-    fontWeight: "bold",
+    color: "#A1A1AA",
+    fontWeight: "700",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(99,102,241,0.2) 0px 0px 20px 0px",
   },
 };

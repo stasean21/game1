@@ -4,6 +4,7 @@ import { socket } from "../socket";
 import type { PublicGameState } from "../types";
 import { useCountdown } from "../hooks/useCountdown";
 import { useSounds } from "../hooks/useSounds";
+import "../animations.css";
 
 type JoinResponse = {
   ok: boolean;
@@ -12,7 +13,6 @@ type JoinResponse = {
   error?: string;
 };
 
-// Состояние кнопки «Ответить» — логика уже написана, кнопка появится в Этапе 7
 type BuzzerState = "disabled" | "enabled" | "pressed" | "locked" | "excluded";
 
 function getBuzzerState(
@@ -39,14 +39,10 @@ function getStatusText(
   if (!gameState) return "Подключение…";
   const { status, currentQuestion, teams } = gameState;
   switch (status) {
-    case "LOBBY":
-      return "Ждём начала игры";
-    case "THEME_SELECTION":
-      return "Ведущий выбирает темы";
-    case "ROUND_BOARD":
-      return "Ведущий открывает вопрос";
-    case "QUESTION_OPENED":
-      return "Ждите разрешения ведущего";
+    case "LOBBY":             return "Ждём начала игры";
+    case "THEME_SELECTION":   return "Ведущий выбирает темы";
+    case "ROUND_BOARD":       return "Ведущий открывает вопрос";
+    case "QUESTION_OPENED":   return "Ждите разрешения ведущего";
     case "BUZZER_OPEN":
       if (currentQuestion?.excludedTeamIds.includes(myTeamId))
         return "Вы уже ошиблись на этом вопросе";
@@ -56,18 +52,12 @@ function getStatusText(
       const who = teams.find((t) => t.id === currentQuestion?.answeringTeamId);
       return `Отвечает: ${who?.name ?? "…"}`;
     }
-    case "ANSWER_RESULT":
-      return "Ведущий объявляет результат";
-    case "ROUND_BREAK":
-      return "Перерыв между раундами";
-    case "GAME_OVER":
-      return "Игра завершена";
-    default:
-      return status;
+    case "ANSWER_RESULT":    return "Ведущий объявляет результат";
+    case "ROUND_BREAK":      return "Перерыв между раундами";
+    case "GAME_OVER":        return "Игра завершена";
+    default:                 return status;
   }
 }
-
-// ── Компонент формы входа ────────────────────────────────────────────────────
 
 function JoinForm({
   onJoin,
@@ -87,36 +77,40 @@ function JoinForm({
 
   return (
     <div style={s.container}>
-      <h1 style={s.logo}>СВОЯ ИГРА</h1>
-      <form onSubmit={handleSubmit} style={s.form}>
-        <label style={s.label}>Название команды</label>
-        <input
-          style={s.input}
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Знатоки"
-          maxLength={24}
-          autoFocus
-          disabled={joining}
-        />
-        {error && <p style={s.error}>{error}</p>}
-        <button
-          style={{
-            ...s.btnBig,
-            opacity: !name.trim() || joining ? 0.5 : 1,
-          }}
-          type="submit"
-          disabled={!name.trim() || joining}
-        >
-          {joining ? "Подключаемся…" : "Подтвердить"}
-        </button>
-      </form>
+      {/* Gradient border shell */}
+      <div style={s.cardShell}>
+        <div style={s.cardInner}>
+          <h1 style={s.logo}>СВОЯ ИГРА</h1>
+          <p style={s.logoSub}>Панель игрока</p>
+          <form onSubmit={handleSubmit} style={s.form}>
+            <label style={s.label}>Название команды</label>
+            <input
+              style={s.input}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Знатоки"
+              maxLength={24}
+              autoFocus
+              disabled={joining}
+            />
+            {error && <p style={s.error}>{error}</p>}
+            <button
+              style={{
+                ...s.btnPrimary,
+                opacity: !name.trim() || joining ? 0.35 : 1,
+              }}
+              type="submit"
+              disabled={!name.trim() || joining}
+            >
+              {joining ? "Подключаемся…" : "Войти в игру"}
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }
-
-// ── Компонент панели игрока ───────────────────────────────────────────────────
 
 function PlayerView({
   gameState,
@@ -132,52 +126,84 @@ function PlayerView({
   const statusText = getStatusText(gameState, myTeamId);
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
 
-  const buzzerColors: Record<BuzzerState, string> = {
-    enabled: "#16a34a",
-    pressed: "#2563eb",
-    locked: "#374151",
-    excluded: "#7f1d1d",
-    disabled: "#1f2937",
+  const buzzerStyle: Record<BuzzerState, React.CSSProperties> = {
+    enabled: {
+      background: "radial-gradient(circle at 40% 35%, #818CF8, #6366F1 55%, #4F46E5)",
+      boxShadow: "0 0 60px rgba(99,102,241,0.5), 0 8px 32px rgba(0,0,0,0.6)",
+      border: "2px solid rgba(129,140,248,0.6)",
+    },
+    pressed: {
+      background: "radial-gradient(circle at 40% 35%, #22D3EE, #06B6D4 55%, #0891B2)",
+      boxShadow: "0 0 60px rgba(6,182,212,0.5), 0 8px 32px rgba(0,0,0,0.6)",
+      border: "2px solid rgba(34,211,238,0.6)",
+    },
+    locked: {
+      background: "rgba(9,9,11,0.8)",
+      boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+      border: "2px solid rgba(255,255,255,0.06)",
+    },
+    excluded: {
+      background: "rgba(239,68,68,0.12)",
+      boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+      border: "2px solid rgba(239,68,68,0.3)",
+    },
+    disabled: {
+      background: "rgba(9,9,11,0.6)",
+      boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+      border: "2px solid rgba(255,255,255,0.05)",
+    },
+  };
+
+  const buzzerTextColor: Record<BuzzerState, string> = {
+    enabled: "#F4F4F5",
+    pressed: "#F4F4F5",
+    locked: "#52525B",
+    excluded: "#f87171",
+    disabled: "#3F3F46",
   };
 
   return (
     <div style={s.container}>
-      {/* Шапка */}
-      <div style={s.teamHeader}>
+      {/* Score header */}
+      <div style={s.scoreHeader}>
         <p style={s.teamName}>{myTeam?.name ?? "…"}</p>
         <p style={s.score}>
-          {myTeam !== undefined
-            ? `${myTeam.score >= 0 ? "+" : ""}${myTeam.score}`
-            : "0"}{" "}
-          <span style={s.pts}>очков</span>
+          <span style={s.scoreValue}>
+            {myTeam !== undefined
+              ? `${myTeam.score >= 0 ? "+" : ""}${myTeam.score}`
+              : "0"}
+          </span>
+          <span style={s.scorePts}> очков</span>
         </p>
       </div>
 
-      {/* Статус */}
+      {/* Status */}
       <p style={s.statusText}>{statusText}</p>
 
-      {/* Таймер во время BUZZER_OPEN */}
+      {/* Timer */}
       {gameState?.status === "BUZZER_OPEN" && (
         <p style={{
           fontSize: "2rem",
           fontWeight: "900",
           margin: 0,
-          color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#9ca3af",
+          color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#A1A1AA",
+          fontVariantNumeric: "tabular-nums",
+          transition: "color 0.3s ease",
         }}>
           {timeLeft}с
         </p>
       )}
 
-      {/* Кнопка «Ответить» */}
+      {/* Buzzer */}
       <button
+        className={buzzerState === "enabled" ? "buzzer-pulse" : undefined}
         style={{
           ...s.buzzer,
-          background: buzzerColors[buzzerState],
+          ...buzzerStyle[buzzerState],
+          color: buzzerTextColor[buzzerState],
           cursor: buzzerState === "enabled" ? "pointer" : "not-allowed",
-          transform: buzzerState === "pressed" ? "scale(0.97)" : "scale(1)",
-          boxShadow: buzzerState === "enabled"
-            ? "0 0 40px rgba(22,163,74,0.5)"
-            : "0 8px 32px rgba(0,0,0,0.5)",
+          transform: buzzerState === "pressed" ? "scale(0.96)" : "scale(1)",
+          transition: "transform 0.1s ease, background 0.25s ease, box-shadow 0.25s ease",
         }}
         disabled={buzzerState !== "enabled"}
         onClick={() => buzzerState === "enabled" && onBuzz()}
@@ -188,7 +214,7 @@ function PlayerView({
         {(buzzerState === "disabled" || buzzerState === "enabled") && "ОТВЕТИТЬ"}
       </button>
 
-      {/* Финальный экран GAME_OVER */}
+      {/* GAME_OVER */}
       {gameState?.status === "GAME_OVER" && (() => {
         const sorted = [...(gameState.teams ?? [])].sort((a, b) => b.score - a.score);
         const maxScore = sorted[0]?.score ?? 0;
@@ -196,16 +222,16 @@ function PlayerView({
         const medals = ["🥇", "🥈", "🥉"];
         return (
           <div style={s.gameOverBlock}>
-            <p style={{ color: "#93c5fd", fontSize: "1rem", margin: 0, letterSpacing: "0.1em" }}>
+            <p style={{ color: "#A1A1AA", fontSize: "0.8rem", margin: 0, letterSpacing: "0.1em", textTransform: "uppercase", fontWeight: "600" }}>
               ИГРА ЗАВЕРШЕНА
             </p>
-            <p style={{ color: "#ffd700", fontSize: "1.5rem", fontWeight: "900", margin: "4px 0 12px" }}>
+            <p style={{ color: "#6366F1", fontSize: "1.4rem", fontWeight: "900", margin: "4px 0 12px" }}>
               Ваше место: {medals[myPos - 1] ?? `${myPos}.`}
             </p>
             {sorted.map((t, i) => (
-              <div key={t.id} style={{ ...s.otherTeam, color: t.id === myTeamId ? "#fff" : "#9ca3af" }}>
+              <div key={t.id} style={{ ...s.otherTeam, color: t.id === myTeamId ? "#E4E4E7" : "#A1A1AA" }}>
                 <span>{medals[i] ?? `${i + 1}.`} {t.name}{t.id === myTeamId ? " (вы)" : ""}</span>
-                <span style={{ color: t.score === maxScore ? "#ffd700" : "#9ca3af", fontWeight: "bold" }}>
+                <span style={{ color: t.score === maxScore ? "#6366F1" : "#A1A1AA", fontWeight: "700" }}>
                   {t.score}
                 </span>
               </div>
@@ -214,17 +240,17 @@ function PlayerView({
         );
       })()}
 
-      {/* Мини-табло других команд (не в GAME_OVER) */}
+      {/* Mini scoreboard */}
       {gameState?.status !== "GAME_OVER" && gameState && gameState.teams.length > 1 && (
         <div style={s.othersBlock}>
           {gameState.teams
             .filter((t) => t.id !== myTeamId)
             .map((t) => (
               <div key={t.id} style={s.otherTeam}>
-                <span style={{ color: t.connected ? "#9ca3af" : "#4b5563" }}>
+                <span style={{ color: t.connected ? "#A1A1AA" : "#3F3F46" }}>
                   {t.name}
                 </span>
-                <span style={{ color: "#ffd700", fontWeight: "bold" }}>
+                <span style={{ color: "#6366F1", fontWeight: "700" }}>
                   {t.score}
                 </span>
               </div>
@@ -234,8 +260,6 @@ function PlayerView({
     </div>
   );
 }
-
-// ── Главный компонент страницы ────────────────────────────────────────────────
 
 export function PlayerPage() {
   const { gameId } = useParams<{ gameId: string }>();
@@ -260,7 +284,6 @@ export function PlayerPage() {
         if (res.ok && res.teamId) {
           setMyTeamId(res.teamId);
         } else {
-          // Токен протух (например, сервер перезапустился) — очищаем
           localStorage.removeItem(`teamId_${gameId}`);
           localStorage.removeItem(`joinToken_${gameId}`);
         }
@@ -279,11 +302,9 @@ export function PlayerPage() {
       const prev = prevStateRef.current;
       const me = myTeamIdRef.current;
       if (prev && me) {
-        // Кто-то нажал бузер — звук для всех игроков
         if (prev.status === "BUZZER_OPEN" && s.status === "PLAYER_ANSWERING") {
           sounds.playBuzz();
         }
-        // Изменение моего счёта
         const myPrev = prev.teams.find((t) => t.id === me);
         const myNext = s.teams.find((t) => t.id === me);
         if (myPrev && myNext) {
@@ -338,111 +359,145 @@ export function PlayerPage() {
   return <PlayerView gameState={gameState} myTeamId={myTeamId} onBuzz={handleBuzz} />;
 }
 
-// ── Стили ────────────────────────────────────────────────────────────────────
-
 const s: Record<string, React.CSSProperties> = {
   container: {
     minHeight: "100vh",
-    background: "#0a1628",
-    color: "#fff",
+    background: "#09090B",
+    color: "#E4E4E7",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    fontFamily: "sans-serif",
+    fontFamily: "'Inter', system-ui, sans-serif",
     padding: "1.5rem",
     gap: "1.2rem",
   },
+  cardShell: {
+    background: "linear-gradient(rgba(255,255,255,0.15), rgba(0,0,0,0))",
+    borderRadius: "13px",
+    padding: "1px",
+    width: "100%",
+    maxWidth: "360px",
+  },
+  cardInner: {
+    background: "rgba(9,9,11,0.92)",
+    borderRadius: "12px",
+    padding: "32px 24px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    backdropFilter: "blur(24px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px",
+  },
   logo: {
-    fontSize: "2.2rem",
+    fontSize: "2rem",
     fontWeight: "900",
-    color: "#ffd700",
-    letterSpacing: "0.1em",
-    margin: 0,
+    color: "#E4E4E7",
+    letterSpacing: "0.12em",
+    margin: "0 0 4px",
+    textAlign: "center",
+  },
+  logoSub: {
+    color: "#52525B",
+    fontSize: "0.8rem",
+    margin: "0 0 24px",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    fontWeight: "600",
   },
   form: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.75rem",
+    gap: "12px",
     width: "100%",
-    maxWidth: "340px",
   },
   label: {
-    color: "#9ca3af",
-    fontSize: "0.9rem",
+    color: "#A1A1AA",
+    fontSize: "0.75rem",
     textTransform: "uppercase",
-    letterSpacing: "0.05em",
+    letterSpacing: "0.08em",
+    fontWeight: "600",
   },
   input: {
-    background: "#1f2937",
-    border: "2px solid #374151",
-    borderRadius: "10px",
-    color: "#fff",
-    fontSize: "1.3rem",
+    background: "rgba(255,255,255,0.04)",
+    border: "1px solid rgba(255,255,255,0.1)",
+    borderRadius: "7px",
+    color: "#E4E4E7",
+    fontSize: "1.1rem",
     padding: "12px 16px",
     outline: "none",
     width: "100%",
     boxSizing: "border-box",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    transition: "border-color 0.15s ease",
   },
   error: {
     color: "#f87171",
-    background: "#1f1414",
-    border: "1px solid #7f1d1d",
-    borderRadius: "8px",
+    background: "rgba(239,68,68,0.08)",
+    border: "1px solid rgba(239,68,68,0.3)",
+    borderRadius: "7px",
     padding: "8px 12px",
     margin: 0,
-    fontSize: "0.9rem",
+    fontSize: "0.85rem",
     textAlign: "center",
   },
-  btnBig: {
-    background: "#2563eb",
-    color: "#fff",
+  btnPrimary: {
+    background: "#6366F1",
+    color: "#F4F4F5",
     border: "none",
-    borderRadius: "12px",
-    padding: "16px",
-    fontSize: "1.2rem",
-    fontWeight: "bold",
+    borderRadius: "7px",
+    padding: "14px",
+    fontSize: "1rem",
+    fontWeight: "600",
     cursor: "pointer",
     width: "100%",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    letterSpacing: "0.02em",
+    transition: "opacity 0.15s ease",
   },
-  teamHeader: {
+  scoreHeader: {
     textAlign: "center",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.08)",
+    borderRadius: "12px",
+    padding: "16px 32px",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
   },
   teamName: {
-    fontSize: "1.8rem",
-    fontWeight: "bold",
-    color: "#fff",
+    fontSize: "1.4rem",
+    fontWeight: "700",
+    color: "#E4E4E7",
     margin: "0 0 4px",
   },
   score: {
+    margin: 0,
+  },
+  scoreValue: {
     fontSize: "2.5rem",
     fontWeight: "900",
-    color: "#ffd700",
-    margin: 0,
+    color: "#6366F1",
   },
-  pts: {
+  scorePts: {
     fontSize: "1rem",
-    color: "#9ca3af",
-    fontWeight: "normal",
+    color: "#A1A1AA",
+    fontWeight: "400",
   },
   statusText: {
-    fontSize: "1.1rem",
-    color: "#93c5fd",
+    fontSize: "1rem",
+    color: "#A1A1AA",
     textAlign: "center",
     margin: 0,
+    fontWeight: "600",
   },
   buzzer: {
     width: "min(280px, 80vw)",
     height: "min(280px, 80vw)",
     borderRadius: "50%",
-    border: "6px solid rgba(255,255,255,0.15)",
-    color: "#fff",
-    fontSize: "1.5rem",
+    fontSize: "1.3rem",
     fontWeight: "900",
-    letterSpacing: "0.05em",
-    cursor: "not-allowed",
-    transition: "transform 0.1s ease, background 0.2s ease",
-    boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+    letterSpacing: "0.06em",
+    fontFamily: "'Inter', system-ui, sans-serif",
   },
   gameOverBlock: {
     display: "flex",
@@ -450,10 +505,13 @@ const s: Record<string, React.CSSProperties> = {
     gap: "6px",
     width: "100%",
     maxWidth: "320px",
-    background: "#1f2937",
+    background: "rgba(9,9,11,0.8)",
+    border: "1px solid rgba(255,255,255,0.08)",
     borderRadius: "12px",
-    padding: "16px",
-    textAlign: "center" as const,
+    padding: "20px",
+    textAlign: "center",
+    backdropFilter: "blur(12px)",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
   },
   othersBlock: {
     display: "flex",
@@ -461,12 +519,13 @@ const s: Record<string, React.CSSProperties> = {
     gap: "4px",
     width: "100%",
     maxWidth: "300px",
-    borderTop: "1px solid #1f2937",
+    borderTop: "1px solid rgba(255,255,255,0.06)",
     paddingTop: "0.75rem",
   },
   otherTeam: {
     display: "flex",
     justifyContent: "space-between",
     fontSize: "0.95rem",
+    padding: "2px 0",
   },
 };
