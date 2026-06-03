@@ -1,0 +1,490 @@
+import { randomBytes } from "crypto";
+import type { Game, GameSettings, PublicGameState, Team, Theme, Question } from "./types";
+import { store } from "./store";
+import questionsData from "./data/questions.json";
+
+export const defaultSettings: GameSettings = {
+  maxTeams: 3,
+  roundsCount: 3,
+  themesPerRound: 5,
+  questionsPerTheme: 5,
+  questionTimeLimitSeconds: 30,
+  allowNegativeScores: true,
+  roundPrices: {
+    1: [100, 200, 300, 400, 500],
+    2: [100, 200, 300, 400, 500],
+    3: [100, 200, 300, 400, 500],
+  },
+};
+
+// ── Генераторы ID ────────────────────────────────────────────────────────────
+
+function generateGameId(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let result = "";
+  const bytes = randomBytes(6);
+  for (let i = 0; i < 6; i++) {
+    result += chars[bytes[i] % chars.length];
+  }
+  return result;
+}
+
+function generateToken(): string {
+  return randomBytes(24).toString("hex");
+}
+
+function generateTeamId(): string {
+  return randomBytes(4).toString("hex");
+}
+
+// ── Загрузка вопросов ────────────────────────────────────────────────────────
+
+function loadThemes(): Theme[] {
+  return (questionsData.themes as { id: string; title: string; questions: { id: string; price: number; text: string; answer: string; type: string; status: string }[] }[]).map(
+    (t) => ({
+      id: t.id,
+      title: t.title,
+      questions: t.questions.map((q) => ({
+        id: q.id,
+        themeId: t.id,
+        price: q.price,
+        text: q.text,
+        answer: q.answer,
+        type: q.type as "NORMAL" | "BAG" | "AUCTION",
+        status: q.status as "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED",
+      })),
+    })
+  );
+}
+
+// ── Универсальный тип результата ─────────────────────────────────────────────
+
+type Result = { ok: true } | { ok: false; error: string };
+
+function ok(): { ok: true } {
+  return { ok: true };
+}
+function err(error: string): { ok: false; error: string } {
+  return { ok: false, error };
+}
+
+function verifyHost(game: Game, hostToken: string): { ok: false; error: string } | null {
+  if (game.hostToken !== hostToken) return err("Нет доступа");
+  return null;
+}
+
+// ── Команды ─────────────────────────────────────────────────────────────────
+
+type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
+
+export function joinTeam(game: Game, teamName: string, socketId: string): JoinResult {
+  if (game.status !== "LOBBY") return err("Игра уже началась");
+  if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
+  const name = teamName.trim();
+  if (!name) return err("Введите название команды");
+  if (game.teams.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+    return err("Команда с таким названием уже есть");
+  }
+  const now = Date.now();
+  const team: Team = {
+    id: generateTeamId(),
+    gameId: game.id,
+    name,
+    score: 0,
+    connected: true,
+    joinToken: generateToken(),
+    socketId,
+    joinedAt: now,
+  };
+  game.teams.push(team);
+  game.updatedAt = now;
+  store.setGame(game);
+  return { ok: true, team };
+}
+
+export function reconnectTeam(game: Game, teamId: string, joinToken: string, socketId: string): JoinResult {
+  const team = game.teams.find((t) => t.id === teamId);
+  if (!team) return err("Команда не найдена");
+  if (team.joinToken !== joinToken) return err("Неверный joinToken");
+  team.connected = true;
+  team.socketId = socketId;
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return { ok: true, team };
+}
+
+export function setTeamDisconnected(game: Game, socketId: string): boolean {
+  const team = game.teams.find((t) => t.socketId === socketId);
+  if (!team) return false;
+  team.connected = false;
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return true;
+}
+
+// ── Создание игры ────────────────────────────────────────────────────────────
+
+export function createGame(): Game {
+  const now = Date.now();
+  const game: Game = {
+    id: generateGameId(),
+    hostToken: generateToken(),
+    status: "LOBBY",
+    currentRound: 1,
+    teams: [],
+    allThemes: loadThemes(),
+    selectedThemeIdsByRound: {},
+    usedThemeIds: [],
+    settings: defaultSettings,
+    scoreEvents: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.setGame(game);
+  return game;
+}
+
+// ── Игровой процесс ──────────────────────────────────────────────────────────
+
+export function startGame(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "LOBBY") return err("Игра уже запущена");
+  if (game.teams.length === 0) return err("Нет ни одной команды");
+  game.status = "THEME_SELECTION";
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function selectThemes(game: Game, hostToken: string, themeIds: string[]): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
+  if (themeIds.length > game.settings.themesPerRound) {
+    return err(`Нельзя выбрать больше ${game.settings.themesPerRound} тем`);
+  }
+  const invalid = themeIds.filter(
+    (id) => game.usedThemeIds.includes(id) || !game.allThemes.some((t) => t.id === id)
+  );
+  if (invalid.length > 0) return err("Выбраны недопустимые темы");
+
+  game.selectedThemeIdsByRound[game.currentRound] = themeIds;
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function startRound(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
+  const selected = game.selectedThemeIdsByRound[game.currentRound] ?? [];
+  if (selected.length !== game.settings.themesPerRound) {
+    return err(`Выберите ровно ${game.settings.themesPerRound} тем`);
+  }
+  game.usedThemeIds.push(...selected);
+  game.status = "ROUND_BOARD";
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+// Проверяет, завершены ли все вопросы текущего раунда
+function isRoundComplete(game: Game): boolean {
+  const ids = game.selectedThemeIdsByRound[game.currentRound] ?? [];
+  return ids.every((themeId) => {
+    const theme = game.allThemes.find((t) => t.id === themeId);
+    return theme?.questions.every(
+      (q) => q.status === "ANSWERED" || q.status === "BURNED"
+    ) ?? false;
+  });
+}
+
+function nextStatusAfterQuestion(game: Game): Game["status"] {
+  if (!isRoundComplete(game)) return "ROUND_BOARD";
+  return game.currentRound < game.settings.roundsCount ? "ROUND_BREAK" : "GAME_OVER";
+}
+
+export function openQuestion(game: Game, hostToken: string, questionId: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "ROUND_BOARD") return err("Неверный статус игры");
+
+  const currentRoundThemeIds = game.selectedThemeIdsByRound[game.currentRound] ?? [];
+  let foundQuestion: Question | undefined;
+  let foundThemeId: string | undefined;
+
+  for (const themeId of currentRoundThemeIds) {
+    const theme = game.allThemes.find((t) => t.id === themeId);
+    const q = theme?.questions.find((q) => q.id === questionId);
+    if (q) { foundQuestion = q; foundThemeId = themeId; break; }
+  }
+
+  if (!foundQuestion || !foundThemeId) return err("Вопрос не найден в текущем раунде");
+  if (foundQuestion.status !== "AVAILABLE") return err("Вопрос уже использован");
+
+  const now = Date.now();
+  foundQuestion.status = "OPENED";
+  game.currentQuestionState = {
+    questionId: foundQuestion.id,
+    themeId: foundThemeId,
+    openedAt: now,
+    buzzerStartedAt: now,
+    buzzerDeadline: now + game.settings.questionTimeLimitSeconds * 1000,
+    excludedTeamIds: [],
+    attempts: [],
+  };
+  // Сразу открываем кнопку — без отдельного «Разрешить отвечать»
+  game.status = "BUZZER_OPEN";
+  game.updatedAt = now;
+  store.setGame(game);
+  return ok();
+}
+
+export function handleBuzz(game: Game, teamId: string, joinToken: string): Result {
+  const team = game.teams.find((t) => t.id === teamId);
+  if (!team) return err("Команда не найдена");
+  if (team.joinToken !== joinToken) return err("Неверный токен");
+  if (game.status !== "BUZZER_OPEN") return err("Кнопка сейчас не активна");
+  if (!game.currentQuestionState) return err("Нет активного вопроса");
+
+  const now = Date.now();
+  const { buzzerDeadline, excludedTeamIds, answeringTeamId } = game.currentQuestionState;
+  if (buzzerDeadline && now > buzzerDeadline) return err("Время вышло");
+  if (excludedTeamIds.includes(teamId)) return err("Вы уже ошиблись на этом вопросе");
+  if (answeringTeamId) return err("Кто-то уже отвечает");
+
+  game.currentQuestionState.answeringTeamId = teamId;
+  game.currentQuestionState.attempts.push({
+    teamId,
+    questionId: game.currentQuestionState.questionId,
+    buzzedAt: now,
+  });
+  game.status = "PLAYER_ANSWERING";
+  game.updatedAt = now;
+  store.setGame(game);
+  return ok();
+}
+
+export function markCorrect(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
+  const qs = game.currentQuestionState;
+  if (!qs) return err("Нет активного вопроса");
+  if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+
+  const team = game.teams.find((t) => t.id === qs.answeringTeamId);
+  if (!team) return err("Команда не найдена");
+
+  let price = 0;
+  for (const theme of game.allThemes) {
+    const q = theme.questions.find((q) => q.id === qs.questionId);
+    if (q) { price = q.price; q.status = "ANSWERED"; break; }
+  }
+
+  team.score += price;
+
+  const attempt = qs.attempts.slice().reverse().find((a) => a.teamId === qs.answeringTeamId);
+  if (attempt && !attempt.result) { attempt.result = "CORRECT"; attempt.scoreChange = price; }
+
+  game.scoreEvents.push({
+    id: randomBytes(8).toString("hex"),
+    gameId: game.id,
+    teamId: qs.answeringTeamId,
+    delta: price,
+    reason: "CORRECT_ANSWER",
+    questionId: qs.questionId,
+    createdAt: Date.now(),
+  });
+
+  game.currentQuestionState = undefined;
+  game.status = nextStatusAfterQuestion(game);
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function markWrong(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
+  const qs = game.currentQuestionState;
+  if (!qs) return err("Нет активного вопроса");
+  if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+
+  const team = game.teams.find((t) => t.id === qs.answeringTeamId);
+  if (!team) return err("Команда не найдена");
+
+  let price = 0;
+  for (const theme of game.allThemes) {
+    const q = theme.questions.find((q) => q.id === qs.questionId);
+    if (q) { price = q.price; break; }
+  }
+
+  team.score -= price;
+
+  const attempt = qs.attempts.slice().reverse().find((a) => a.teamId === qs.answeringTeamId);
+  if (attempt && !attempt.result) { attempt.result = "WRONG"; attempt.scoreChange = -price; }
+
+  game.scoreEvents.push({
+    id: randomBytes(8).toString("hex"),
+    gameId: game.id,
+    teamId: qs.answeringTeamId,
+    delta: -price,
+    reason: "WRONG_ANSWER",
+    questionId: qs.questionId,
+    createdAt: Date.now(),
+  });
+
+  qs.excludedTeamIds.push(qs.answeringTeamId);
+  qs.answeringTeamId = undefined;
+
+  const now = Date.now();
+  const allExcluded = game.teams.every((t) => qs.excludedTeamIds.includes(t.id));
+
+  if (allExcluded) {
+    // Сжигаем вопрос — все команды ошиблись
+    for (const theme of game.allThemes) {
+      const q = theme.questions.find((q) => q.id === qs.questionId);
+      if (q) { q.status = "BURNED"; break; }
+    }
+    game.currentQuestionState = undefined;
+    game.status = nextStatusAfterQuestion(game);
+  } else {
+    // Открываем бузер для оставшихся команд, даём им свежие 30 секунд
+    qs.buzzerStartedAt = now;
+    qs.buzzerDeadline = now + game.settings.questionTimeLimitSeconds * 1000;
+    game.status = "BUZZER_OPEN";
+  }
+
+  game.updatedAt = now;
+  store.setGame(game);
+  return ok();
+}
+
+export function removeTeam(game: Game, hostToken: string, teamId: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "LOBBY") return err("Удалять команды можно только в лобби");
+  const idx = game.teams.findIndex((t) => t.id === teamId);
+  if (idx === -1) return err("Команда не найдена");
+  game.teams.splice(idx, 1);
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function adjustScore(game: Game, hostToken: string, teamId: string, delta: number): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  const team = game.teams.find((t) => t.id === teamId);
+  if (!team) return err("Команда не найдена");
+  team.score += delta;
+  game.scoreEvents.push({
+    id: randomBytes(8).toString("hex"),
+    gameId: game.id,
+    teamId,
+    delta,
+    reason: "MANUAL_ADJUSTMENT",
+    createdAt: Date.now(),
+  });
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function closeQuestion(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (!["BUZZER_OPEN", "PLAYER_ANSWERING"].includes(game.status)) {
+    return err("Нет открытого вопроса");
+  }
+  if (!game.currentQuestionState) return err("Нет активного вопроса");
+  burnQuestion(game);
+  return ok();
+}
+
+export function nextRound(game: Game, hostToken: string): Result {
+  const authErr = verifyHost(game, hostToken);
+  if (authErr) return authErr;
+  if (game.status !== "ROUND_BREAK") return err("Неверный статус игры");
+  game.currentRound += 1;
+  game.status = "THEME_SELECTION";
+  game.updatedAt = Date.now();
+  store.setGame(game);
+  return ok();
+}
+
+export function burnQuestion(game: Game): void {
+  if (!game.currentQuestionState) return;
+  const { questionId } = game.currentQuestionState;
+  for (const theme of game.allThemes) {
+    const q = theme.questions.find((q) => q.id === questionId);
+    if (q) { q.status = "BURNED"; break; }
+  }
+  game.currentQuestionState = undefined;
+  game.status = nextStatusAfterQuestion(game);
+  game.updatedAt = Date.now();
+  store.setGame(game);
+}
+
+// ── Публичное состояние ───────────────────────────────────────────────────────
+
+export function getPublicGameState(game: Game): PublicGameState {
+  const currentRoundThemeIds = game.selectedThemeIdsByRound[game.currentRound] ?? [];
+
+  const currentRoundThemes = currentRoundThemeIds
+    .map((id) => game.allThemes.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => t !== undefined)
+    .map((theme) => ({
+      id: theme.id,
+      title: theme.title,
+      questions: theme.questions.map((q) => ({
+        id: q.id,
+        price: q.price,
+        status: q.status,
+      })),
+    }));
+
+  const availableThemes = game.allThemes
+    .filter((t) => !game.usedThemeIds.includes(t.id))
+    .map((t) => ({ id: t.id, title: t.title }));
+
+  return {
+    gameId: game.id,
+    status: game.status,
+    currentRound: game.currentRound,
+    teams: game.teams.map((t) => ({
+      id: t.id,
+      name: t.name,
+      score: t.score,
+      connected: t.connected,
+    })),
+    availableThemes,
+    currentRoundThemes,
+    currentQuestion: game.currentQuestionState
+      ? buildCurrentQuestion(game)
+      : undefined,
+  };
+}
+
+function buildCurrentQuestion(game: Game) {
+  const qs = game.currentQuestionState!;
+  const theme = game.allThemes.find((t) => t.id === qs.themeId);
+  const question = theme?.questions.find((q) => q.id === qs.questionId);
+  if (!theme || !question) return undefined;
+  return {
+    id: question.id,
+    themeId: theme.id,
+    themeTitle: theme.title,
+    price: question.price,
+    text: question.text,
+    answer: question.answer,
+    media: question.media,
+    answeringTeamId: qs.answeringTeamId,
+    excludedTeamIds: qs.excludedTeamIds,
+    deadline: qs.buzzerDeadline,
+  };
+}

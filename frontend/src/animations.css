@@ -1,0 +1,17 @@
+@keyframes winnerGlow {
+  0%, 100% { text-shadow: 0 0 30px rgba(255, 215, 0, 0.4); }
+  50%       { text-shadow: 0 0 60px rgba(255, 215, 0, 0.9), 0 0 100px rgba(255, 215, 0, 0.4); }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.winner-name {
+  animation: winnerGlow 2s ease-in-out infinite, fadeInUp 0.6s ease-out both;
+}
+
+.fade-in-up {
+  animation: fadeInUp 0.5s ease-out both;
+}
