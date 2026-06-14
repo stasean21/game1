@@ -1,0 +1,94 @@
+// Prisma schema — Своя Игра
+// Этап подготовки: схема отражает существующие TypeScript типы из types.ts.
+// Сложные поля (allThemes, currentQuestionState, selectedThemesByRound, roundPrices)
+// хранятся как JSON/TEXT до полной миграции.
+// store.ts и gameEngine.ts на этом этапе НЕ тронуты.
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ── Game ─────────────────────────────────────────────────────────────────────
+// Соответствует типу Game в types.ts.
+// Поля status, GameStatus — хранятся как String (enum без поддержки в SQLite).
+// Вложенные сложные поля — JSON-блобы (временно).
+
+model Game {
+  id           String  @id
+  hostToken    String
+  status       String  @default("LOBBY")
+  currentRound Int     @default(1)
+  createdAt    BigInt  // Date.now() — миллисекунды
+  updatedAt    BigInt
+
+  // GameSettings (сплющены в Game, нет смысла в отдельной таблице)
+  maxTeams                 Int     @default(3)
+  roundsCount              Int     @default(3)
+  themesPerRound           Int     @default(5)
+  questionsPerTheme        Int     @default(5)
+  questionTimeLimitSeconds Int     @default(30)
+  allowNegativeScores      Boolean @default(true)
+
+  // GameSettings.roundPrices: Record<number, number[]> — JSON
+  roundPricesJson String @default("{}")
+
+  // allThemes: Theme[] — весь массив тем с вопросами и их статусами
+  // Хранится целиком как JSON до нормализации схемы.
+  allThemesJson String @default("[]")
+
+  // usedThemeIds: string[] — список ID тем, уже сыгранных в прошлых раундах
+  usedThemeIdsJson String @default("[]")
+
+  // selectedThemeIdsByRound: Record<number, string[]> — выбор тем по раундам
+  selectedThemesByRoundJson String @default("{}")
+
+  // currentQuestionState?: CurrentQuestionState — nullable JSON
+  currentQuestionStateJson String?
+
+  // Реляции
+  teams       Team[]
+  scoreEvents ScoreEvent[]
+}
+
+// ── Team ─────────────────────────────────────────────────────────────────────
+// Соответствует типу Team в types.ts.
+// connected и socketId — volatile: сбрасываются при рестарте сервера.
+
+model Team {
+  id        String  @id
+  gameId    String
+  name      String
+  score     Int     @default(0)
+  color     String? // Team.color?: string
+  connected Boolean @default(false)
+  joinToken String
+  socketId  String? // volatile — socket.io ID текущей сессии
+  joinedAt  BigInt  // Date.now() — миллисекунды
+
+  // Реляции
+  game        Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  scoreEvents ScoreEvent[]
+}
+
+// ── ScoreEvent ────────────────────────────────────────────────────────────────
+// Соответствует типу ScoreEvent в types.ts.
+// reason — String вместо union-type ("CORRECT_ANSWER" | "WRONG_ANSWER" | "MANUAL_ADJUSTMENT").
+
+model ScoreEvent {
+  id         String  @id
+  gameId     String
+  teamId     String
+  delta      Int
+  reason     String  // ScoreEvent.reason
+  questionId String? // ScoreEvent.questionId?: string
+  createdAt  BigInt  // Date.now() — миллисекунды
+
+  // Реляции
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
