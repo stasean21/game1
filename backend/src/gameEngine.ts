@@ -77,7 +77,7 @@ function verifyHost(game: Game, hostToken: string): { ok: false; error: string }
 
 type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 
-export function joinTeam(game: Game, teamName: string, socketId: string): JoinResult {
+export async function joinTeam(game: Game, teamName: string, socketId: string): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
   const name = teamName.trim();
@@ -98,33 +98,33 @@ export function joinTeam(game: Game, teamName: string, socketId: string): JoinRe
   };
   game.teams.push(team);
   game.updatedAt = now;
-  store.setGame(game);
+  await store.setGame(game);
   return { ok: true, team };
 }
 
-export function reconnectTeam(game: Game, teamId: string, joinToken: string, socketId: string): JoinResult {
+export async function reconnectTeam(game: Game, teamId: string, joinToken: string, socketId: string): Promise<JoinResult> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
   if (team.joinToken !== joinToken) return err("Неверный joinToken");
   team.connected = true;
   team.socketId = socketId;
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return { ok: true, team };
 }
 
-export function setTeamDisconnected(game: Game, socketId: string): boolean {
+export async function setTeamDisconnected(game: Game, socketId: string): Promise<boolean> {
   const team = game.teams.find((t) => t.socketId === socketId);
   if (!team) return false;
   team.connected = false;
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return true;
 }
 
 // ── Создание игры ────────────────────────────────────────────────────────────
 
-export function createGame(): Game {
+export async function createGame(): Promise<Game> {
   const now = Date.now();
   const game: Game = {
     id: generateGameId(),
@@ -140,24 +140,24 @@ export function createGame(): Game {
     createdAt: now,
     updatedAt: now,
   };
-  store.setGame(game);
+  await store.setGame(game);
   return game;
 }
 
 // ── Игровой процесс ──────────────────────────────────────────────────────────
 
-export function startGame(game: Game, hostToken: string): Result {
+export async function startGame(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "LOBBY") return err("Игра уже запущена");
   if (game.teams.length === 0) return err("Нет ни одной команды");
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function selectThemes(game: Game, hostToken: string, themeIds: string[]): Result {
+export async function selectThemes(game: Game, hostToken: string, themeIds: string[]): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
@@ -171,11 +171,11 @@ export function selectThemes(game: Game, hostToken: string, themeIds: string[]):
 
   game.selectedThemeIdsByRound[game.currentRound] = themeIds;
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function startRound(game: Game, hostToken: string): Result {
+export async function startRound(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
@@ -186,7 +186,7 @@ export function startRound(game: Game, hostToken: string): Result {
   game.usedThemeIds.push(...selected);
   game.status = "ROUND_BOARD";
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
@@ -206,7 +206,7 @@ function nextStatusAfterQuestion(game: Game): Game["status"] {
   return game.currentRound < game.settings.roundsCount ? "ROUND_BREAK" : "GAME_OVER";
 }
 
-export function openQuestion(game: Game, hostToken: string, questionId: string): Result {
+export async function openQuestion(game: Game, hostToken: string, questionId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "ROUND_BOARD") return err("Неверный статус игры");
@@ -238,11 +238,11 @@ export function openQuestion(game: Game, hostToken: string, questionId: string):
   // Сразу открываем кнопку — без отдельного «Разрешить отвечать»
   game.status = "BUZZER_OPEN";
   game.updatedAt = now;
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function handleBuzz(game: Game, teamId: string, joinToken: string): Result {
+export async function handleBuzz(game: Game, teamId: string, joinToken: string): Promise<Result> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
   if (team.joinToken !== joinToken) return err("Неверный токен");
@@ -263,11 +263,11 @@ export function handleBuzz(game: Game, teamId: string, joinToken: string): Resul
   });
   game.status = "PLAYER_ANSWERING";
   game.updatedAt = now;
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function markCorrect(game: Game, hostToken: string): Result {
+export async function markCorrect(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
@@ -302,11 +302,11 @@ export function markCorrect(game: Game, hostToken: string): Result {
   game.currentQuestionState = undefined;
   game.status = nextStatusAfterQuestion(game);
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function markWrong(game: Game, hostToken: string): Result {
+export async function markWrong(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
@@ -360,11 +360,11 @@ export function markWrong(game: Game, hostToken: string): Result {
   }
 
   game.updatedAt = now;
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function removeTeam(game: Game, hostToken: string, teamId: string): Result {
+export async function removeTeam(game: Game, hostToken: string, teamId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "LOBBY") return err("Удалять команды можно только в лобби");
@@ -372,11 +372,11 @@ export function removeTeam(game: Game, hostToken: string, teamId: string): Resul
   if (idx === -1) return err("Команда не найдена");
   game.teams.splice(idx, 1);
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function adjustScore(game: Game, hostToken: string, teamId: string, delta: number): Result {
+export async function adjustScore(game: Game, hostToken: string, teamId: string, delta: number): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   const team = game.teams.find((t) => t.id === teamId);
@@ -391,33 +391,33 @@ export function adjustScore(game: Game, hostToken: string, teamId: string, delta
     createdAt: Date.now(),
   });
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function closeQuestion(game: Game, hostToken: string): Result {
+export async function closeQuestion(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (!["BUZZER_OPEN", "PLAYER_ANSWERING"].includes(game.status)) {
     return err("Нет открытого вопроса");
   }
   if (!game.currentQuestionState) return err("Нет активного вопроса");
-  burnQuestion(game);
+  await burnQuestion(game);
   return ok();
 }
 
-export function nextRound(game: Game, hostToken: string): Result {
+export async function nextRound(game: Game, hostToken: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "ROUND_BREAK") return err("Неверный статус игры");
   game.currentRound += 1;
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
   return ok();
 }
 
-export function burnQuestion(game: Game): void {
+export async function burnQuestion(game: Game): Promise<void> {
   if (!game.currentQuestionState) return;
   const { questionId } = game.currentQuestionState;
   for (const theme of game.allThemes) {
@@ -427,7 +427,7 @@ export function burnQuestion(game: Game): void {
   game.currentQuestionState = undefined;
   game.status = nextStatusAfterQuestion(game);
   game.updatedAt = Date.now();
-  store.setGame(game);
+  await store.setGame(game);
 }
 
 // ── Публичное состояние ───────────────────────────────────────────────────────

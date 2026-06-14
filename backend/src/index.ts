@@ -57,12 +57,12 @@ function startBuzzerTimer(gameId: string, deadline: number) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) return;
 
-  const timer = setTimeout(() => {
+  const timer = setTimeout(async () => {
     questionTimers.delete(gameId);
-    const game = store.getGame(gameId);
+    const game = await store.getGame(gameId);
     if (!game || game.status !== "BUZZER_OPEN") return;
     console.log(`[timer] question burned by timeout in game ${gameId}`);
-    burnQuestion(game);
+    await burnQuestion(game);
     broadcastGameState(game);
   }, remaining);
 
@@ -79,8 +79,8 @@ io.on("connection", (socket) => {
 
   // ── Ведущий ──────────────────────────────────────────────────────────────
 
-  socket.on("host:createGame", (_payload, callback) => {
-    const game = createGame();
+  socket.on("host:createGame", async (_payload, callback) => {
+    const game = await createGame();
     socket.join(`game:${game.id}`);
     console.log(`[host] created game ${game.id}`);
     if (typeof callback === "function") {
@@ -89,8 +89,8 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:joinGame", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:joinGame", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game || game.hostToken !== payload.hostToken) {
       socket.emit("error", { code: "UNAUTHORIZED", message: "Неверный hostToken" });
       return;
@@ -100,36 +100,36 @@ io.on("connection", (socket) => {
     socket.emit("game:state", getPublicGameState(game));
   });
 
-  socket.on("host:startGame", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:startGame", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = startGame(game, payload.hostToken);
+    const result = await startGame(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "START_FAILED", message: result.error }); return; }
     console.log(`[host] started game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:selectThemes", (payload: { gameId: string; hostToken: string; themeIds: string[] }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:selectThemes", async (payload: { gameId: string; hostToken: string; themeIds: string[] }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = selectThemes(game, payload.hostToken, payload.themeIds);
+    const result = await selectThemes(game, payload.hostToken, payload.themeIds);
     if (!result.ok) { socket.emit("error", { code: "SELECT_FAILED", message: result.error }); return; }
     broadcastGameState(game);
   });
 
-  socket.on("host:startRound", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:startRound", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = startRound(game, payload.hostToken);
+    const result = await startRound(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "START_ROUND_FAILED", message: result.error }); return; }
     console.log(`[host] started round ${game.currentRound} in game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:openQuestion", (payload: { gameId: string; hostToken: string; questionId: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:openQuestion", async (payload: { gameId: string; hostToken: string; questionId: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = openQuestion(game, payload.hostToken, payload.questionId);
+    const result = await openQuestion(game, payload.hostToken, payload.questionId);
     if (!result.ok) { socket.emit("error", { code: "OPEN_FAILED", message: result.error }); return; }
     console.log(`[host] opened question ${payload.questionId} → BUZZER_OPEN`);
     if (game.currentQuestionState?.buzzerDeadline) {
@@ -138,57 +138,57 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:removeTeam", (payload: { gameId: string; hostToken: string; teamId: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:removeTeam", async (payload: { gameId: string; hostToken: string; teamId: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = removeTeam(game, payload.hostToken, payload.teamId);
+    const result = await removeTeam(game, payload.hostToken, payload.teamId);
     if (!result.ok) { socket.emit("error", { code: "REMOVE_FAILED", message: result.error }); return; }
     console.log(`[host] removed team ${payload.teamId} from game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:adjustScore", (payload: { gameId: string; hostToken: string; teamId: string; delta: number }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:adjustScore", async (payload: { gameId: string; hostToken: string; teamId: string; delta: number }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = adjustScore(game, payload.hostToken, payload.teamId, payload.delta);
+    const result = await adjustScore(game, payload.hostToken, payload.teamId, payload.delta);
     if (!result.ok) { socket.emit("error", { code: "ADJUST_FAILED", message: result.error }); return; }
     console.log(`[host] adjusted score: team ${payload.teamId} ${payload.delta > 0 ? "+" : ""}${payload.delta}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:closeQuestion", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:closeQuestion", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = closeQuestion(game, payload.hostToken);
+    const result = await closeQuestion(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "CLOSE_FAILED", message: result.error }); return; }
     clearBuzzerTimer(game.id);
     console.log(`[host] closed question in game ${game.id}, status → ${game.status}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:nextRound", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:nextRound", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = nextRound(game, payload.hostToken);
+    const result = await nextRound(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "NEXT_ROUND_FAILED", message: result.error }); return; }
     console.log(`[host] started round ${game.currentRound} in game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:markCorrect", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:markCorrect", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = markCorrect(game, payload.hostToken);
+    const result = await markCorrect(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "MARK_FAILED", message: result.error }); return; }
     clearBuzzerTimer(game.id);
     console.log(`[host] marked CORRECT in game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:markWrong", (payload: { gameId: string; hostToken: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("host:markWrong", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = markWrong(game, payload.hostToken);
+    const result = await markWrong(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "MARK_FAILED", message: result.error }); return; }
     if (game.status === "BUZZER_OPEN" && game.currentQuestionState?.buzzerDeadline) {
       startBuzzerTimer(game.id, game.currentQuestionState.buzzerDeadline);
@@ -199,8 +199,8 @@ io.on("connection", (socket) => {
 
   // ── Общий экран ──────────────────────────────────────────────────────────
 
-  socket.on("display:join", (payload: { gameId: string }) => {
-    const game = store.getGame(payload.gameId);
+  socket.on("display:join", async (payload: { gameId: string }) => {
+    const game = await store.getGame(payload.gameId);
     if (!game) {
       socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" });
       return;
@@ -214,16 +214,16 @@ io.on("connection", (socket) => {
 
   socket.on(
     "player:join",
-    (
+    async (
       payload: { gameId: string; teamName: string; existingTeamId?: string; joinToken?: string },
       callback: (res: { ok: boolean; teamId?: string; joinToken?: string; error?: string }) => void
     ) => {
       if (typeof callback !== "function") return;
-      const game = store.getGame(payload.gameId);
+      const game = await store.getGame(payload.gameId);
       if (!game) { callback({ ok: false, error: "Игра не найдена" }); return; }
 
       if (payload.existingTeamId && payload.joinToken) {
-        const result = reconnectTeam(game, payload.existingTeamId, payload.joinToken, socket.id);
+        const result = await reconnectTeam(game, payload.existingTeamId, payload.joinToken, socket.id);
         if (result.ok) {
           socket.join(`game:${game.id}`);
           socketTeamMap.set(socket.id, { gameId: game.id, teamId: result.team.id });
@@ -236,7 +236,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      const result = joinTeam(game, payload.teamName, socket.id);
+      const result = await joinTeam(game, payload.teamName, socket.id);
       if (!result.ok) { callback({ ok: false, error: result.error }); return; }
       socket.join(`game:${game.id}`);
       socketTeamMap.set(socket.id, { gameId: game.id, teamId: result.team.id });
@@ -248,10 +248,10 @@ io.on("connection", (socket) => {
 
   socket.on(
     "player:buzz",
-    (payload: { gameId: string; teamId: string; joinToken: string }) => {
-      const game = store.getGame(payload.gameId);
+    async (payload: { gameId: string; teamId: string; joinToken: string }) => {
+      const game = await store.getGame(payload.gameId);
       if (!game) return;
-      const result = handleBuzz(game, payload.teamId, payload.joinToken);
+      const result = await handleBuzz(game, payload.teamId, payload.joinToken);
       if (!result.ok) {
         socket.emit("error", { code: "BUZZ_REJECTED", message: result.error });
         return;
@@ -264,12 +264,12 @@ io.on("connection", (socket) => {
 
   // ── Отключение ───────────────────────────────────────────────────────────
 
-  socket.on("disconnect", () => {
+  socket.on("disconnect", async () => {
     const info = socketTeamMap.get(socket.id);
     if (info) {
-      const game = store.getGame(info.gameId);
+      const game = await store.getGame(info.gameId);
       if (game) {
-        setTeamDisconnected(game, socket.id);
+        await setTeamDisconnected(game, socket.id);
         broadcastGameState(game);
         console.log(`[player] disconnected from game ${info.gameId}`);
       }
