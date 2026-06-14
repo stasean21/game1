@@ -5,6 +5,40 @@ import type { PublicGameState } from "../types";
 import { GameBoard } from "../components/GameBoard";
 import { useCountdown } from "../hooks/useCountdown";
 
+// ── Тип ответа GET /api/games ────────────────────────────────────────────────
+type GameListItem = {
+  id: string;
+  status: string;
+  currentRound: number;
+  teamsCount: number;
+  createdAt: number;
+  updatedAt: number;
+  isFinished: boolean;
+};
+
+function statusLabel(status: string): string {
+  const map: Record<string, string> = {
+    LOBBY: "Лобби",
+    THEME_SELECTION: "Выбор тем",
+    ROUND_BOARD: "Раунд",
+    QUESTION_OPENED: "Вопрос открыт",
+    BUZZER_OPEN: "Бузер активен",
+    PLAYER_ANSWERING: "Идёт ответ",
+    ROUND_BREAK: "Перерыв",
+    GAME_OVER: "Завершена",
+  };
+  return map[status] ?? status;
+}
+
+function formatDate(ts: number): string {
+  return new Date(ts).toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function HostPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
@@ -16,6 +50,10 @@ export function HostPage() {
 
   const [localSelectedIds, setLocalSelectedIds] = useState<string[]>([]);
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
+
+  // Список сохранённых игр (null = ещё не загружен)
+  const [savedGames, setSavedGames] = useState<GameListItem[] | null>(null);
+  const [loadingGames, setLoadingGames] = useState(false);
   const selectionInitialised = useRef(false);
   const hostTokenRef = useRef<string | null>(null);
 
@@ -52,6 +90,17 @@ export function HostPage() {
       socket.off("error");
       socket.disconnect();
     };
+  }, [gameId]);
+
+  // Загружаем список сохранённых игр только когда нет активного gameId
+  useEffect(() => {
+    if (gameId) return;
+    setLoadingGames(true);
+    fetch("/api/games")
+      .then((r) => r.json())
+      .then((data: GameListItem[]) => setSavedGames(data))
+      .catch(() => setSavedGames([]))
+      .finally(() => setLoadingGames(false));
   }, [gameId]);
 
   function handleCreateGame() {
@@ -157,7 +206,91 @@ export function HostPage() {
     if (gameState) window.open(`/display/${gameState.gameId}`, "_blank");
   }
 
-  if (!gameId || !gameState) {
+  async function handleDeleteGame(id: string) {
+    try {
+      const res = await fetch(`/api/games/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSavedGames((prev) => (prev ?? []).filter((g) => g.id !== id));
+      }
+    } catch {
+      setError("Не удалось удалить игру");
+    }
+  }
+
+  // ── Экран без gameId ─────────────────────────────────────────────────────────
+
+  if (!gameId) {
+    // Загружаем список
+    if (loadingGames || savedGames === null) {
+      return (
+        <div style={s.container}>
+          <p style={s.waiting}>Загрузка…</p>
+        </div>
+      );
+    }
+
+    // Есть сохранённые игры → показываем список
+    if (savedGames.length > 0) {
+      return (
+        <div style={s.container}>
+          <h1 style={s.logo}>СВОЯ ИГРА</h1>
+          <p style={s.subtitle}>Панель ведущего</p>
+          {error && <p style={s.error}>{error}</p>}
+
+          <div style={s.card}>
+            <p style={s.label}>Сохранённые игры ({savedGames.length})</p>
+            <ul style={s.gameList}>
+              {savedGames.map((g) => (
+                <li key={g.id} style={s.gameListRow}>
+                  <div style={s.gameInfo}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span style={s.gameIdBadge}>{g.id}</span>
+                      <span style={{
+                        ...s.statusChip,
+                        background: g.isFinished
+                          ? "rgba(82,82,91,0.3)"
+                          : "rgba(99,102,241,0.15)",
+                        color: g.isFinished ? "#52525B" : "#6366F1",
+                        border: `1px solid ${g.isFinished ? "rgba(82,82,91,0.4)" : "rgba(99,102,241,0.4)"}`,
+                      }}>
+                        {statusLabel(g.status)}
+                      </span>
+                    </div>
+                    <p style={s.gameMeta}>
+                      Раунд {g.currentRound} · {g.teamsCount} команд{g.teamsCount === 1 ? "а" : g.teamsCount < 5 ? "ы" : ""} · {formatDate(g.updatedAt)}
+                    </p>
+                  </div>
+                  <div style={s.gameActions}>
+                    {!g.isFinished && (
+                      <button
+                        style={s.btnSmPrimary}
+                        onClick={() => navigate(`/host/${g.id}`)}
+                      >
+                        Продолжить
+                      </button>
+                    )}
+                    {g.isFinished && (
+                      <button
+                        style={s.btnSmDanger}
+                        onClick={() => handleDeleteGame(g.id)}
+                      >
+                        Удалить
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <button style={s.btnLink} onClick={handleCreateGame} disabled={creating}>
+            {creating ? "Создаём игру…" : "+ Создать новую игру"}
+          </button>
+        </div>
+      );
+    }
+
+    // Нет игр → обычный экран создания
     return (
       <div style={s.container}>
         <h1 style={s.logo}>СВОЯ ИГРА</h1>
@@ -170,6 +303,15 @@ export function HostPage() {
           <span style={{ color: connected ? "#10B981" : "#ef4444" }}>●</span>{" "}
           {connected ? "Подключено" : "Нет связи"}
         </p>
+      </div>
+    );
+  }
+
+  // gameId существует, но gameState ещё загружается через Socket.IO
+  if (!gameState) {
+    return (
+      <div style={s.container}>
+        <p style={s.waiting}>Подключение к игре {gameId}…</p>
       </div>
     );
   }
@@ -630,6 +772,90 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: "0.85rem",
     fontWeight: "600",
     cursor: "pointer",
+    fontFamily: "'Inter', system-ui, sans-serif",
+  },
+  waiting: {
+    color: "#52525B",
+    fontSize: "1rem",
+  },
+  // ── Список игр ────────────────────────────────────────────────────────────
+  gameList: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "0px",
+  },
+  gameListRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    padding: "12px 0",
+    borderBottom: "1px solid rgba(255,255,255,0.05)",
+  },
+  gameInfo: {
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "4px",
+    minWidth: 0,
+  },
+  gameIdBadge: {
+    background: "rgba(99,102,241,0.12)",
+    border: "1px solid rgba(99,102,241,0.3)",
+    borderRadius: "6px",
+    padding: "2px 10px",
+    color: "#6366F1",
+    fontWeight: "700",
+    fontSize: "0.85rem",
+    letterSpacing: "0.12em",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    display: "inline-block",
+  },
+  statusChip: {
+    borderRadius: "6px",
+    padding: "2px 8px",
+    fontSize: "0.75rem",
+    fontWeight: "600",
+    letterSpacing: "0.04em",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    display: "inline-block",
+  },
+  gameMeta: {
+    color: "#52525B",
+    fontSize: "0.75rem",
+    margin: 0,
+    fontFamily: "'Inter', system-ui, sans-serif",
+  },
+  gameActions: {
+    display: "flex",
+    gap: "8px",
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  btnSmPrimary: {
+    background: "#6366F1",
+    color: "#F4F4F5",
+    border: "none",
+    borderRadius: "7px",
+    padding: "6px 14px",
+    fontSize: "0.85rem",
+    fontWeight: "600",
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
+    fontFamily: "'Inter', system-ui, sans-serif",
+  },
+  btnSmDanger: {
+    background: "rgba(239,68,68,0.1)",
+    color: "#f87171",
+    border: "1px solid rgba(239,68,68,0.3)",
+    borderRadius: "7px",
+    padding: "6px 14px",
+    fontSize: "0.85rem",
+    fontWeight: "600",
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
     fontFamily: "'Inter', system-ui, sans-serif",
   },
 };

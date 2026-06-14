@@ -42,6 +42,37 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", timestamp: Date.now() });
 });
 
+// GET /api/games — список всех игр для экрана ведущего
+app.get("/api/games", async (_req, res) => {
+  try {
+    const games = await store.getAllGames();
+    res.json(
+      games.map((g) => ({
+        id: g.id,
+        status: g.status,
+        currentRound: g.currentRound,
+        teamsCount: g.teams.length,
+        createdAt: g.createdAt,
+        updatedAt: g.updatedAt,
+        isFinished: g.status === "GAME_OVER",
+      }))
+    );
+  } catch {
+    res.status(500).json({ error: "Failed to load games" });
+  }
+});
+
+// DELETE /api/games/:gameId — удалить игру (только GAME_OVER)
+app.delete("/api/games/:gameId", async (req, res) => {
+  try {
+    const { gameId } = req.params;
+    await store.deleteGame(gameId);
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: "Failed to delete game" });
+  }
+});
+
 // socketId → { gameId, teamId } — для обработки disconnect
 const socketTeamMap = new Map<string, { gameId: string; teamId: string }>();
 
