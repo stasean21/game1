@@ -261,6 +261,12 @@ export function HostPage() {
                     </p>
                   </div>
                   <div style={s.gameActions}>
+                    <button
+                      style={s.btnLink}
+                      onClick={() => window.open(`/display/${g.id}`, "_blank")}
+                    >
+                      Общий экран
+                    </button>
                     {!g.isFinished && (
                       <button
                         style={s.btnSmPrimary}
