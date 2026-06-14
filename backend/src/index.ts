@@ -26,6 +26,9 @@ import {
 import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
 import { GameRecoveryService } from "./services/GameRecoveryService";
+import { uploadRouter } from "./routes/upload";
+import { QuestionRepository } from "./repositories/QuestionRepository";
+import { prisma } from "./db";
 import type { Game } from "./types";
 
 const PORT = process.env.PORT ?? 3001;
@@ -81,6 +84,98 @@ app.delete("/api/games/:gameId", async (req, res) => {
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to delete game" });
+  }
+});
+
+// POST /api/upload — загрузка медиафайла (multer, multipart/form-data)
+app.use("/api", uploadRouter);
+
+// PATCH /api/games/:gameId/questions/:questionId/media
+// Привязывает уже загруженный файл к конкретному вопросу в игре.
+app.patch("/api/games/:gameId/questions/:questionId/media", async (req, res) => {
+  const { gameId, questionId } = req.params;
+  const { mediaType, mediaUrl } = req.body as { mediaType?: string; mediaUrl?: string };
+
+  if (!mediaType || !mediaUrl) {
+    return res.status(400).json({ error: "mediaType and mediaUrl are required" });
+  }
+  if (!["image", "audio", "video"].includes(mediaType)) {
+    return res.status(400).json({ error: "Invalid mediaType. Allowed: image, audio, video." });
+  }
+
+  try {
+    const qRepo = new QuestionRepository(prisma);
+    const question = await qRepo.findQuestion(gameId, questionId);
+    if (!question) {
+      return res.status(404).json({ error: "Question not found" });
+    }
+
+    const mt = mediaType as "image" | "audio" | "video";
+    await qRepo.updateQuestion(gameId, {
+      ...question,
+      mediaType: mt,
+      mediaUrl,
+      media: { type: mt, url: mediaUrl },
+    });
+
+    return res.json({ ok: true });
+  } catch (e) {
+    return res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Editor routes ─────────────────────────────────────────────────────────────
+
+function validateEditorThemes(themes: unknown): string | null {
+  if (!Array.isArray(themes) || themes.length === 0) return "Добавьте хотя бы одну тему";
+  for (const theme of themes as Record<string, unknown>[]) {
+    if (typeof theme.title !== "string" || !theme.title.trim())
+      return "У каждой темы должно быть название";
+    if (!Array.isArray(theme.questions) || theme.questions.length === 0)
+      return `Тема "${theme.title as string}" не содержит вопросов`;
+    for (const q of theme.questions as Record<string, unknown>[]) {
+      if (typeof q.text !== "string" || !q.text.trim())
+        return `В теме "${theme.title as string}" есть вопрос без текста`;
+      if (typeof q.answer !== "string" || !q.answer.trim())
+        return `В теме "${theme.title as string}" есть вопрос без ответа`;
+    }
+  }
+  return null;
+}
+
+app.get("/api/games/:gameId/editor", async (req, res) => {
+  try {
+    const game = await store.getGame(req.params.gameId);
+    if (!game) return res.status(404).json({ error: "Игра не найдена" });
+    return res.json({
+      allThemes: game.allThemes,
+      settings: {
+        roundsCount: game.settings.roundsCount,
+        themesPerRound: game.settings.themesPerRound,
+        roundPrices: game.settings.roundPrices,
+      },
+    });
+  } catch {
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+app.put("/api/games/:gameId/editor", async (req, res) => {
+  try {
+    const { gameId } = req.params;
+    const game = await store.getGame(gameId);
+    if (!game) return res.status(404).json({ error: "Игра не найдена" });
+    if (game.status !== "LOBBY")
+      return res.status(400).json({ error: "Редактировать можно только в лобби" });
+    const { allThemes } = req.body as { allThemes: unknown };
+    const validationError = validateEditorThemes(allThemes);
+    if (validationError) return res.status(400).json({ error: validationError });
+    game.allThemes = allThemes as typeof game.allThemes;
+    game.updatedAt = Date.now();
+    await store.setGame(game);
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Internal server error" });
   }
 });
 

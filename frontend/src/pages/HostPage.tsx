@@ -16,6 +16,13 @@ type GameListItem = {
   isFinished: boolean;
 };
 
+type EditorQ = { id: string; price: number; text: string; answer: string };
+type EditorTheme = { id: string; title: string; questions: EditorQ[] };
+
+function genId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function statusLabel(status: string): string {
   const map: Record<string, string> = {
     LOBBY: "Лобби",
@@ -54,6 +61,25 @@ export function HostPage() {
   // Список сохранённых игр (null = ещё не загружен)
   const [savedGames, setSavedGames] = useState<GameListItem[] | null>(null);
   const [loadingGames, setLoadingGames] = useState(false);
+
+  // Медиа для текущего вопроса
+  const [uploadedMedia, setUploadedMedia] = useState<{ mediaType: string; mediaUrl: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // ── Editor state ──────────────────────────────────────────────────────────
+  const [editorRounds, setEditorRounds] = useState<EditorTheme[][]>([]);
+  const [roundPrices, setRoundPrices] = useState<Record<number, number[]>>({
+    1: [100, 200, 300, 400, 500],
+    2: [100, 200, 300, 400, 500],
+    3: [100, 200, 300, 400, 500],
+  });
+  const [editorLoaded, setEditorLoaded] = useState(false);
+  const [collapsedRounds, setCollapsedRounds] = useState<Record<number, boolean>>({});
+  const [editorSaving, setEditorSaving] = useState(false);
+  const [editorSaveError, setEditorSaveError] = useState<string | null>(null);
+  const [editorSavedOk, setEditorSavedOk] = useState(false);
+
   const selectionInitialised = useRef(false);
   const hostTokenRef = useRef<string | null>(null);
 
@@ -102,6 +128,225 @@ export function HostPage() {
       .catch(() => setSavedGames([]))
       .finally(() => setLoadingGames(false));
   }, [gameId]);
+
+  // Сбрасываем загруженное медиа при смене вопроса
+  useEffect(() => {
+    setUploadedMedia(null);
+    setUploadError(null);
+  }, [gameState?.currentQuestion?.id]);
+
+  // Загружаем редактор когда попадаем в LOBBY
+  useEffect(() => {
+    if (!gameId || gameState?.status !== "LOBBY" || editorLoaded) return;
+    fetch(`/api/games/${gameId}/editor`)
+      .then((r) => r.json())
+      .then(({ allThemes, settings }) => {
+        const rc: number = settings.roundsCount ?? 3;
+        const tp: number = settings.themesPerRound ?? 5;
+        const rp: Record<number, number[]> = settings.roundPrices ?? {};
+        const rounds: EditorTheme[][] = Array.from({ length: rc }, () => []);
+        (allThemes as Array<{ id: string; title: string; questions: Array<{ id: string; price: number; text: string; answer: string }> }>).forEach((t, i) => {
+          const ridx = Math.min(Math.floor(i / tp), rc - 1);
+          rounds[ridx].push({
+            id: t.id,
+            title: t.title,
+            questions: t.questions.map((q) => ({ id: q.id, price: q.price, text: q.text, answer: q.answer })),
+          });
+        });
+        setEditorRounds(rounds);
+        setRoundPrices(rp);
+        const collapsed: Record<number, boolean> = {};
+        rounds.forEach((r, i) => { if (r.length >= tp) collapsed[i] = true; });
+        setCollapsedRounds(collapsed);
+        setEditorLoaded(true);
+      })
+      .catch(() => {
+        setEditorRounds([[], [], []]);
+        setEditorLoaded(true);
+      });
+  }, [gameId, gameState?.status, editorLoaded]);
+
+  // ── Editor handlers ────────────────────────────────────────────────────────
+
+  function validateEditor(): string | null {
+    const all = editorRounds.flat();
+    if (all.length === 0) return "Добавьте хотя бы одну тему";
+    for (const theme of all) {
+      if (!theme.title.trim()) return "У каждой темы должно быть название";
+      if (theme.questions.length === 0) return `Тема «${theme.title}» не содержит вопросов`;
+      for (const q of theme.questions) {
+        if (!q.text.trim()) return `В теме «${theme.title}» есть вопрос без текста`;
+        if (!q.answer.trim()) return `В теме «${theme.title}» есть вопрос без ответа`;
+      }
+    }
+    return null;
+  }
+
+  async function handleSaveEditor() {
+    if (!gameId) return;
+    setEditorSaving(true);
+    setEditorSaveError(null);
+    setEditorSavedOk(false);
+    try {
+      const allThemes = editorRounds.flat().map((theme) => ({
+        id: theme.id,
+        title: theme.title,
+        questions: theme.questions.map((q) => ({
+          id: q.id,
+          price: q.price,
+          text: q.text,
+          answer: q.answer,
+          type: "NORMAL",
+          status: "AVAILABLE",
+          themeId: theme.id,
+        })),
+      }));
+      const res = await fetch(`/api/games/${gameId}/editor`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allThemes }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Ошибка сохранения");
+      setEditorSavedOk(true);
+    } catch (err) {
+      setEditorSaveError(err instanceof Error ? err.message : "Ошибка");
+    } finally {
+      setEditorSaving(false);
+    }
+  }
+
+  function handleAddTheme(roundIdx: number) {
+    const prices = roundPrices[roundIdx + 1] ?? [100, 200, 300, 400, 500];
+    const theme: EditorTheme = {
+      id: genId(),
+      title: "",
+      questions: prices.map((price) => ({ id: genId(), price, text: "", answer: "" })),
+    };
+    setEditorRounds((prev) => {
+      const next = prev.map((r, i) => (i === roundIdx ? [...r, theme] : r));
+      const themesPerRound = prices.length;
+      if (next[roundIdx].length >= themesPerRound) {
+        setCollapsedRounds((c) => ({ ...c, [roundIdx]: true }));
+      }
+      return next;
+    });
+    setEditorSavedOk(false);
+  }
+
+  function handleRemoveTheme(roundIdx: number, themeIdx: number) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) => (i === roundIdx ? r.filter((_, j) => j !== themeIdx) : r))
+    );
+    setEditorSavedOk(false);
+  }
+
+  function handleThemeTitle(roundIdx: number, themeIdx: number, title: string) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) =>
+        i === roundIdx
+          ? r.map((t, j) => (j === themeIdx ? { ...t, title } : t))
+          : r
+      )
+    );
+    setEditorSavedOk(false);
+  }
+
+  function handleAddQuestion(roundIdx: number, themeIdx: number) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) =>
+        i === roundIdx
+          ? r.map((t, j) => {
+              if (j !== themeIdx) return t;
+              const lastPrice = t.questions[t.questions.length - 1]?.price ?? 0;
+              return { ...t, questions: [...t.questions, { id: genId(), price: lastPrice + 100, text: "", answer: "" }] };
+            })
+          : r
+      )
+    );
+    setEditorSavedOk(false);
+  }
+
+  function handleRemoveQuestion(roundIdx: number, themeIdx: number, qIdx: number) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) =>
+        i === roundIdx
+          ? r.map((t, j) =>
+              j === themeIdx ? { ...t, questions: t.questions.filter((_, k) => k !== qIdx) } : t
+            )
+          : r
+      )
+    );
+    setEditorSavedOk(false);
+  }
+
+  function handleQuestionField(
+    roundIdx: number,
+    themeIdx: number,
+    qIdx: number,
+    field: "text" | "answer" | "price",
+    value: string | number
+  ) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) =>
+        i === roundIdx
+          ? r.map((t, j) =>
+              j === themeIdx
+                ? {
+                    ...t,
+                    questions: t.questions.map((q, k) =>
+                      k === qIdx ? { ...q, [field]: value } : q
+                    ),
+                  }
+                : t
+            )
+          : r
+      )
+    );
+    setEditorSavedOk(false);
+  }
+
+  async function handleUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    setUploading(true);
+    setUploadError(null);
+    setUploadedMedia(null);
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Ошибка загрузки");
+      setUploadedMedia(data);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Ошибка загрузки");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleAttachMedia() {
+    if (!gameId || !gameState?.currentQuestion || !uploadedMedia) return;
+    try {
+      const res = await fetch(
+        `/api/games/${gameId}/questions/${gameState.currentQuestion.id}/media`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(uploadedMedia),
+        }
+      );
+      if (!res.ok) {
+        const d = await res.json();
+        throw new Error(d.error ?? "Не удалось прикрепить");
+      }
+      setUploadedMedia(null);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Ошибка");
+    }
+  }
 
   function handleCreateGame() {
     setCreating(true);
@@ -335,6 +580,103 @@ export function HostPage() {
       {/* LOBBY */}
       {gameState.status === "LOBBY" && (
         <>
+          {/* ── Редактор игры ───────────────────────────────────────────── */}
+          <div style={{ ...s.card, maxWidth: "620px" }}>
+            <p style={s.label}>Настройка игры</p>
+
+            {!editorLoaded ? (
+              <p style={s.dimmed}>Загрузка редактора…</p>
+            ) : (
+              editorRounds.map((themes, roundIdx) => {
+                const maxThemes = roundPrices[roundIdx + 1]?.length ?? 5;
+                const full = themes.length >= maxThemes;
+                const collapsed = !!collapsedRounds[roundIdx];
+                return (
+                  <div key={roundIdx} style={s.editorRound}>
+                    <div style={s.editorRoundHeader}>
+                      <span style={s.editorRoundTitle}>Раунд {roundIdx + 1}</span>
+                      <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        {full && <span style={{ color: "#10B981", fontSize: "0.72rem", fontWeight: 600 }}>✓ заполнен</span>}
+                        <span style={s.dimmed}>{themes.length}/{maxThemes} тем</span>
+                        <button
+                          style={s.btnCollapse}
+                          onClick={() => setCollapsedRounds((c) => ({ ...c, [roundIdx]: !c[roundIdx] }))}
+                          title={collapsed ? "Развернуть" : "Свернуть"}
+                        >
+                          {collapsed ? "▶" : "▼"}
+                        </button>
+                      </span>
+                    </div>
+
+                    {!collapsed && (
+                      <>
+                        {themes.map((theme, themeIdx) => (
+                          <div key={theme.id} style={s.editorTheme}>
+                            <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
+                              <input
+                                style={s.editorInput}
+                                placeholder="Название темы"
+                                value={theme.title}
+                                onChange={(e) => handleThemeTitle(roundIdx, themeIdx, e.target.value)}
+                              />
+                              <button style={s.btnRemove} onClick={() => handleRemoveTheme(roundIdx, themeIdx)} title="Удалить тему">×</button>
+                            </div>
+
+                            {theme.questions.map((q, qIdx) => (
+                              <div key={q.id} style={s.editorQRow}>
+                                <input
+                                  type="number"
+                                  style={{ ...s.editorInput, width: "64px", flex: "none", textAlign: "center" }}
+                                  value={q.price}
+                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "price", Number(e.target.value))}
+                                  min={0}
+                                />
+                                <input
+                                  style={{ ...s.editorInput, flex: 2 }}
+                                  placeholder="Вопрос"
+                                  value={q.text}
+                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "text", e.target.value)}
+                                />
+                                <input
+                                  style={{ ...s.editorInput, flex: 1 }}
+                                  placeholder="Ответ"
+                                  value={q.answer}
+                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "answer", e.target.value)}
+                                />
+                                <button style={s.btnRemove} onClick={() => handleRemoveQuestion(roundIdx, themeIdx, qIdx)} title="Удалить вопрос">×</button>
+                              </div>
+                            ))}
+
+                            <button style={s.btnEditorAdd} onClick={() => handleAddQuestion(roundIdx, themeIdx)}>
+                              + Вопрос
+                            </button>
+                          </div>
+                        ))}
+
+                        <button style={s.btnEditorAddTheme} onClick={() => handleAddTheme(roundIdx)}>
+                          + Добавить тему
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <button
+                style={{ ...s.btnSmPrimary, opacity: editorSaving ? 0.6 : 1 }}
+                disabled={editorSaving}
+                onClick={handleSaveEditor}
+              >
+                {editorSaving ? "Сохранение…" : "Сохранить игру"}
+              </button>
+              {editorSavedOk && <span style={{ color: "#10B981", fontSize: "0.8rem" }}>✓ Сохранено</span>}
+              {editorSaveError && <span style={{ color: "#f87171", fontSize: "0.8rem" }}>{editorSaveError}</span>}
+            </div>
+          </div>
+
+          {/* ── Команды ─────────────────────────────────────────────────── */}
           <div style={s.card}>
             <p style={s.label}>Команды ({gameState.teams.length})</p>
             {gameState.teams.length === 0 ? (
@@ -348,31 +690,36 @@ export function HostPage() {
                       <span style={{ color: t.connected ? "#10B981" : "#52525B", fontSize: "0.85rem" }}>
                         {t.connected ? "● онлайн" : "○ офлайн"}
                       </span>
-                      <button
-                        style={s.btnRemove}
-                        onClick={() => handleRemoveTeam(t.id)}
-                        title="Удалить команду"
-                      >
-                        ×
-                      </button>
+                      <button style={s.btnRemove} onClick={() => handleRemoveTeam(t.id)} title="Удалить команду">×</button>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
           </div>
+
+          {/* ── Старт ───────────────────────────────────────────────────── */}
           <div style={s.actions}>
-            <button
-              style={{
-                ...s.btnPrimary,
-                opacity: gameState.teams.length === 0 ? 0.35 : 1,
-                cursor: gameState.teams.length === 0 ? "not-allowed" : "pointer",
-              }}
-              disabled={gameState.teams.length === 0}
-              onClick={handleStartGame}
-            >
-              Начать игру →
-            </button>
+            {(() => {
+              const validErr = validateEditor();
+              const canStart = gameState.teams.length > 0 && !validErr;
+              return (
+                <>
+                  {validErr && (
+                    <p style={{ color: "#f87171", fontSize: "0.8rem", textAlign: "center", margin: 0 }}>
+                      {validErr}
+                    </p>
+                  )}
+                  <button
+                    style={{ ...s.btnPrimary, opacity: canStart ? 1 : 0.35, cursor: canStart ? "pointer" : "not-allowed" }}
+                    disabled={!canStart}
+                    onClick={handleStartGame}
+                  >
+                    Начать игру →
+                  </button>
+                </>
+              );
+            })()}
             <div style={s.linkRow}>
               <button style={s.btnLink} onClick={openDisplay}>
                 Открыть общий экран
@@ -500,6 +847,75 @@ export function HostPage() {
           </div>
         );
       })()}
+
+      {/* MEDIA UPLOAD — при открытом вопросе */}
+      {(gameState.status === "BUZZER_OPEN" || gameState.status === "PLAYER_ANSWERING") &&
+        gameState.currentQuestion && (
+        <div style={s.card}>
+          <p style={s.label}>Медиа вопрос</p>
+
+          {/* Кнопка выбора файла (label + hidden input) */}
+          <label style={{
+            ...s.btnSmPrimary,
+            display: "inline-block",
+            cursor: uploading ? "wait" : "pointer",
+            opacity: uploading ? 0.6 : 1,
+          }}>
+            {uploading ? "Загрузка…" : "Выбрать файл"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"
+              onChange={handleUploadFile}
+              disabled={uploading}
+              style={{ display: "none" }}
+            />
+          </label>
+
+          <p style={{ ...s.dimmed, fontSize: "0.75rem", marginTop: "6px" }}>
+            Изображение (jpg/png/webp, до 10 МБ) · Аудио (mp3/wav, до 20 МБ) · Видео (mp4, до 100 МБ)
+          </p>
+
+          {/* Ошибка */}
+          {uploadError && (
+            <p style={{ color: "#f87171", fontSize: "0.8rem", margin: "8px 0 0" }}>
+              {uploadError}
+            </p>
+          )}
+
+          {/* Предпросмотр + кнопка прикрепить */}
+          {uploadedMedia && (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "12px" }}>
+              {uploadedMedia.mediaType === "image" && (
+                <img
+                  src={uploadedMedia.mediaUrl}
+                  alt="preview"
+                  style={{
+                    maxWidth: "120px",
+                    maxHeight: "80px",
+                    borderRadius: "6px",
+                    objectFit: "cover",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                  }}
+                />
+              )}
+              {uploadedMedia.mediaType === "audio" && (
+                <div style={s.mediaIcon}>🎵</div>
+              )}
+              {uploadedMedia.mediaType === "video" && (
+                <div style={s.mediaIcon}>🎬</div>
+              )}
+              <div>
+                <p style={{ color: "#10B981", fontSize: "0.78rem", margin: "0 0 6px" }}>
+                  Загружено · {uploadedMedia.mediaType}
+                </p>
+                <button style={s.btnSmPrimary} onClick={handleAttachMedia}>
+                  Прикрепить к вопросу
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ROUND_BREAK */}
       {gameState.status === "ROUND_BREAK" && (
@@ -861,5 +1277,94 @@ const s: Record<string, React.CSSProperties> = {
     cursor: "pointer",
     whiteSpace: "nowrap" as const,
     fontFamily: "'Inter', system-ui, sans-serif",
+  },
+  editorRound: {
+    marginBottom: "20px",
+    paddingBottom: "16px",
+    borderBottom: "1px solid rgba(255,255,255,0.06)",
+  },
+  editorRoundHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: "10px",
+  },
+  editorRoundTitle: {
+    color: "#6366F1",
+    fontWeight: "700",
+    fontSize: "0.85rem",
+    textTransform: "uppercase" as const,
+    letterSpacing: "0.08em",
+  },
+  editorTheme: {
+    background: "rgba(255,255,255,0.025)",
+    border: "1px solid rgba(255,255,255,0.07)",
+    borderRadius: "8px",
+    padding: "10px",
+    marginBottom: "8px",
+  },
+  editorQRow: {
+    display: "flex",
+    gap: "6px",
+    alignItems: "center",
+    marginBottom: "5px",
+  },
+  editorInput: {
+    background: "rgba(255,255,255,0.05)",
+    border: "1px solid rgba(255,255,255,0.1)",
+    borderRadius: "6px",
+    padding: "5px 9px",
+    color: "#E4E4E7",
+    fontSize: "0.82rem",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    outline: "none",
+    flex: 1,
+    minWidth: 0,
+  },
+  btnCollapse: {
+    background: "none",
+    border: "none",
+    color: "#52525B",
+    fontSize: "0.7rem",
+    cursor: "pointer",
+    padding: "2px 4px",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    lineHeight: 1,
+  },
+  btnEditorAdd: {
+    background: "none",
+    border: "1px dashed rgba(99,102,241,0.35)",
+    borderRadius: "6px",
+    padding: "3px 10px",
+    color: "#6366F1",
+    fontSize: "0.78rem",
+    cursor: "pointer",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    marginTop: "4px",
+  },
+  btnEditorAddTheme: {
+    background: "none",
+    border: "1px dashed rgba(99,102,241,0.4)",
+    borderRadius: "6px",
+    padding: "6px 0",
+    color: "#6366F1",
+    fontSize: "0.85rem",
+    fontWeight: "600",
+    cursor: "pointer",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    width: "100%",
+    marginTop: "6px",
+  },
+  mediaIcon: {
+    width: "56px",
+    height: "56px",
+    borderRadius: "8px",
+    background: "rgba(99,102,241,0.1)",
+    border: "1px solid rgba(99,102,241,0.25)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "1.6rem",
+    flexShrink: 0,
   },
 };

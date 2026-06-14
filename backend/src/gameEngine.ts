@@ -1,8 +1,6 @@
 import { randomBytes } from "crypto";
-import type { Game, GameSettings, PublicGameState, Team, Theme, Question } from "./types";
+import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
-import questionsData from "./data/questions.json";
-
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
   roundsCount: 3,
@@ -35,26 +33,6 @@ function generateToken(): string {
 
 function generateTeamId(): string {
   return randomBytes(4).toString("hex");
-}
-
-// ── Загрузка вопросов ────────────────────────────────────────────────────────
-
-function loadThemes(): Theme[] {
-  return (questionsData.themes as { id: string; title: string; questions: { id: string; price: number; text: string; answer: string; type: string; status: string }[] }[]).map(
-    (t) => ({
-      id: t.id,
-      title: t.title,
-      questions: t.questions.map((q) => ({
-        id: q.id,
-        themeId: t.id,
-        price: q.price,
-        text: q.text,
-        answer: q.answer,
-        type: q.type as "NORMAL" | "BAG" | "AUCTION",
-        status: q.status as "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED",
-      })),
-    })
-  );
 }
 
 // ── Универсальный тип результата ─────────────────────────────────────────────
@@ -132,7 +110,7 @@ export async function createGame(): Promise<Game> {
     status: "LOBBY",
     currentRound: 1,
     teams: [],
-    allThemes: loadThemes(),
+    allThemes: [],
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
     settings: defaultSettings,
@@ -151,6 +129,7 @@ export async function startGame(game: Game, hostToken: string): Promise<Result> 
   if (authErr) return authErr;
   if (game.status !== "LOBBY") return err("Игра уже запущена");
   if (game.teams.length === 0) return err("Нет ни одной команды");
+  if (game.allThemes.length === 0) return err("Добавьте темы в редакторе и сохраните игру");
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
