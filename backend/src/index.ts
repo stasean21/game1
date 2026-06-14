@@ -22,6 +22,8 @@ import {
   adjustScore,
 } from "./gameEngine";
 import { store } from "./store";
+import { persistenceService } from "./services/PersistenceService";
+import { GameRecoveryService } from "./services/GameRecoveryService";
 import type { Game } from "./types";
 
 const PORT = process.env.PORT ?? 3001;
@@ -279,6 +281,18 @@ io.on("connection", (socket) => {
   });
 });
 
+const gameRecoveryService = new GameRecoveryService(
+  store,
+  persistenceService,
+  startBuzzerTimer,
+  burnQuestion
+);
+
 httpServer.listen(PORT, () => {
-  console.log(`Backend running on http://localhost:${PORT}`);
+  gameRecoveryService.recoverGames()
+    .then(() => console.log(`[server] Backend running on http://localhost:${PORT}`))
+    .catch((err) => {
+      console.error("[recovery] Error during game recovery:", err);
+      console.log(`[server] Backend running on http://localhost:${PORT}`);
+    });
 });
