@@ -275,14 +275,12 @@ export function HostPage() {
                         Продолжить
                       </button>
                     )}
-                    {g.isFinished && (
-                      <button
-                        style={s.btnSmDanger}
-                        onClick={() => handleDeleteGame(g.id)}
-                      >
-                        Удалить
-                      </button>
-                    )}
+                    <button
+                      style={s.btnSmDanger}
+                      onClick={() => handleDeleteGame(g.id)}
+                    >
+                      Удалить
+                    </button>
                   </div>
                 </li>
               ))}
