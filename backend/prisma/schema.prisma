@@ -1,8 +1,8 @@
 // Prisma schema — Своя Игра
-// Этап подготовки: схема отражает существующие TypeScript типы из types.ts.
-// Сложные поля (allThemes, currentQuestionState, selectedThemesByRound, roundPrices)
-// хранятся как JSON/TEXT до полной миграции.
-// store.ts и gameEngine.ts на этом этапе НЕ тронуты.
+// Версия: sync-with-types (Этап 3)
+// Схема полностью соответствует TypeScript типам из backend/src/types.ts.
+// Сложные поля хранятся как JSON/TEXT блобы (Theme[], CurrentQuestionState и др.)
+// store.ts, gameEngine.ts, index.ts не затронуты.
 
 datasource db {
   provider = "sqlite"
@@ -13,20 +13,30 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// ── Game ─────────────────────────────────────────────────────────────────────
-// Соответствует типу Game в types.ts.
-// Поля status, GameStatus — хранятся как String (enum без поддержки в SQLite).
-// Вложенные сложные поля — JSON-блобы (временно).
+// ── Game ──────────────────────────────────────────────────────────────────────
+// Соответствует: types.ts → Game + GameSettings (сплющены)
+//
+// GameStatus хранится как String — SQLite не поддерживает enum.
+// Допустимые значения: LOBBY | THEME_SELECTION | ROUND_BOARD | QUESTION_OPENED
+//                     | BUZZER_OPEN | PLAYER_ANSWERING | ANSWER_RESULT
+//                     | QUESTION_CLOSED | ROUND_BREAK | GAME_OVER
+//
+// JSON-блобы (временно, до нормализации схемы):
+//   allThemesJson              ← Game.allThemes: Theme[]
+//   usedThemeIdsJson           ← Game.usedThemeIds: string[]
+//   selectedThemesByRoundJson  ← Game.selectedThemeIdsByRound: Record<number, string[]>
+//   currentQuestionStateJson   ← Game.currentQuestionState?: CurrentQuestionState
+//   roundPricesJson            ← Game.settings.roundPrices: Record<number, number[]>
 
 model Game {
-  id           String  @id
+  id           String @id
   hostToken    String
-  status       String  @default("LOBBY")
-  currentRound Int     @default(1)
-  createdAt    BigInt  // Date.now() — миллисекунды
-  updatedAt    BigInt
+  status       String @default("LOBBY")
+  currentRound Int    @default(1)
+  createdAt    BigInt // Date.now() — Unix ms
+  updatedAt    BigInt // Date.now() — Unix ms
 
-  // GameSettings (сплющены в Game, нет смысла в отдельной таблице)
+  // ── GameSettings (сплющены) ──────────────────────────────────────────────
   maxTeams                 Int     @default(3)
   roundsCount              Int     @default(3)
   themesPerRound           Int     @default(5)
@@ -34,61 +44,77 @@ model Game {
   questionTimeLimitSeconds Int     @default(30)
   allowNegativeScores      Boolean @default(true)
 
-  // GameSettings.roundPrices: Record<number, number[]> — JSON
+  // GameSettings.roundPrices: Record<number, number[]>
   roundPricesJson String @default("{}")
 
-  // allThemes: Theme[] — весь массив тем с вопросами и их статусами
-  // Хранится целиком как JSON до нормализации схемы.
+  // ── JSON-блобы ────────────────────────────────────────────────────────────
+  // Game.allThemes: Theme[] (вложены Question[] и QuestionMedia?)
   allThemesJson String @default("[]")
 
-  // usedThemeIds: string[] — список ID тем, уже сыгранных в прошлых раундах
+  // Game.usedThemeIds: string[]
   usedThemeIdsJson String @default("[]")
 
-  // selectedThemeIdsByRound: Record<number, string[]> — выбор тем по раундам
+  // Game.selectedThemeIdsByRound: Record<number, string[]>
   selectedThemesByRoundJson String @default("{}")
 
-  // currentQuestionState?: CurrentQuestionState — nullable JSON
+  // Game.currentQuestionState?: CurrentQuestionState (вложен AnswerAttempt[])
   currentQuestionStateJson String?
 
-  // Реляции
+  // ── Реляции ───────────────────────────────────────────────────────────────
   teams       Team[]
   scoreEvents ScoreEvent[]
 }
 
-// ── Team ─────────────────────────────────────────────────────────────────────
-// Соответствует типу Team в types.ts.
+// ── Team ──────────────────────────────────────────────────────────────────────
+// Соответствует: types.ts → Team
+//
 // connected и socketId — volatile: сбрасываются при рестарте сервера.
+// joinToken — токен безопасности, уникальный глобально (@unique).
+//   Используется при: player:buzz, player:join (reconnect).
 
 model Team {
   id        String  @id
   gameId    String
   name      String
-  score     Int     @default(0)
-  color     String? // Team.color?: string
-  connected Boolean @default(false)
-  joinToken String
-  socketId  String? // volatile — socket.io ID текущей сессии
-  joinedAt  BigInt  // Date.now() — миллисекунды
+  score     Int     @default(0) // может быть отрицательным (allowNegativeScores)
+  color     String?             // Team.color?: string
+  connected Boolean @default(false) // volatile
+  joinToken String  @unique         // токен аутентификации игрока
+  socketId  String?             // volatile — socket.io socket ID текущей сессии
+  joinedAt  BigInt              // Date.now() — Unix ms
 
-  // Реляции
+  // ── Реляции ───────────────────────────────────────────────────────────────
   game        Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
   scoreEvents ScoreEvent[]
+
+  // ── Индексы ───────────────────────────────────────────────────────────────
+  // TeamRepository.findByGameId(gameId)      — частый запрос
+  // TeamRepository.findByJoinToken(joinToken) — покрывается @unique выше
+  @@index([gameId])
 }
 
 // ── ScoreEvent ────────────────────────────────────────────────────────────────
-// Соответствует типу ScoreEvent в types.ts.
-// reason — String вместо union-type ("CORRECT_ANSWER" | "WRONG_ANSWER" | "MANUAL_ADJUSTMENT").
+// Соответствует: types.ts → ScoreEvent
+//
+// reason хранится как String — SQLite не поддерживает enum.
+// Допустимые значения: CORRECT_ANSWER | WRONG_ANSWER | MANUAL_ADJUSTMENT
 
 model ScoreEvent {
   id         String  @id
   gameId     String
   teamId     String
-  delta      Int
-  reason     String  // ScoreEvent.reason
+  delta      Int     // может быть отрицательным (штраф за неверный ответ)
+  reason     String  // ScoreEvent.reason union → String
   questionId String? // ScoreEvent.questionId?: string
-  createdAt  BigInt  // Date.now() — миллисекунды
+  createdAt  BigInt  // Date.now() — Unix ms
 
-  // Реляции
+  // ── Реляции ───────────────────────────────────────────────────────────────
   game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  // ── Индексы ───────────────────────────────────────────────────────────────
+  // ScoreEventRepository.findByGameId(gameId)  — история очков игры
+  // ScoreEventRepository.findByTeamId(teamId)  — история очков команды
+  @@index([gameId])
+  @@index([teamId])
 }
