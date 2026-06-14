@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Theme, Question } from "./types";
-import { store } from "./store";
+import { persistenceService } from "./services/PersistenceService";
 import questionsData from "./data/questions.json";
 
 export const defaultSettings: GameSettings = {
@@ -98,7 +98,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string): 
   };
   game.teams.push(team);
   game.updatedAt = now;
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return { ok: true, team };
 }
 
@@ -109,7 +109,7 @@ export async function reconnectTeam(game: Game, teamId: string, joinToken: strin
   team.connected = true;
   team.socketId = socketId;
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return { ok: true, team };
 }
 
@@ -118,7 +118,7 @@ export async function setTeamDisconnected(game: Game, socketId: string): Promise
   if (!team) return false;
   team.connected = false;
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return true;
 }
 
@@ -140,7 +140,7 @@ export async function createGame(): Promise<Game> {
     createdAt: now,
     updatedAt: now,
   };
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return game;
 }
 
@@ -153,7 +153,7 @@ export async function startGame(game: Game, hostToken: string): Promise<Result> 
   if (game.teams.length === 0) return err("Нет ни одной команды");
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -171,7 +171,7 @@ export async function selectThemes(game: Game, hostToken: string, themeIds: stri
 
   game.selectedThemeIdsByRound[game.currentRound] = themeIds;
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -186,7 +186,7 @@ export async function startRound(game: Game, hostToken: string): Promise<Result>
   game.usedThemeIds.push(...selected);
   game.status = "ROUND_BOARD";
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -238,7 +238,7 @@ export async function openQuestion(game: Game, hostToken: string, questionId: st
   // Сразу открываем кнопку — без отдельного «Разрешить отвечать»
   game.status = "BUZZER_OPEN";
   game.updatedAt = now;
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -263,7 +263,7 @@ export async function handleBuzz(game: Game, teamId: string, joinToken: string):
   });
   game.status = "PLAYER_ANSWERING";
   game.updatedAt = now;
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -302,7 +302,7 @@ export async function markCorrect(game: Game, hostToken: string): Promise<Result
   game.currentQuestionState = undefined;
   game.status = nextStatusAfterQuestion(game);
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -360,7 +360,7 @@ export async function markWrong(game: Game, hostToken: string): Promise<Result> 
   }
 
   game.updatedAt = now;
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -372,7 +372,7 @@ export async function removeTeam(game: Game, hostToken: string, teamId: string):
   if (idx === -1) return err("Команда не найдена");
   game.teams.splice(idx, 1);
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -391,7 +391,7 @@ export async function adjustScore(game: Game, hostToken: string, teamId: string,
     createdAt: Date.now(),
   });
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -413,7 +413,7 @@ export async function nextRound(game: Game, hostToken: string): Promise<Result> 
   game.currentRound += 1;
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -427,7 +427,7 @@ export async function burnQuestion(game: Game): Promise<void> {
   game.currentQuestionState = undefined;
   game.status = nextStatusAfterQuestion(game);
   game.updatedAt = Date.now();
-  await store.setGame(game);
+  await persistenceService.saveGame(game);
 }
 
 // ── Публичное состояние ───────────────────────────────────────────────────────
