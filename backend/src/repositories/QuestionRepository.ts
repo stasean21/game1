@@ -14,6 +14,8 @@ import { GameRepository } from "./GameRepository";
 //
 // DI: получает PrismaClient, внутри создаёт GameRepository.
 
+const VALID_MEDIA_TYPES = new Set<string>(["image", "audio", "video"]);
+
 export class QuestionRepository {
   private readonly gameRepository: GameRepository;
 
@@ -39,6 +41,15 @@ export class QuestionRepository {
   // Находит вопрос по question.id, заменяет его и сохраняет всю игру.
   // Бросает ошибку, если игра или вопрос не существуют.
   async updateQuestion(gameId: string, question: Question): Promise<void> {
+    if (
+      question.mediaType !== undefined &&
+      !VALID_MEDIA_TYPES.has(question.mediaType)
+    ) {
+      throw new Error(
+        `Invalid mediaType "${question.mediaType}". Allowed values: image, audio, video.`
+      );
+    }
+
     const game = await this.gameRepository.findById(gameId);
     if (!game) {
       throw new Error(`Game "${gameId}" not found`);

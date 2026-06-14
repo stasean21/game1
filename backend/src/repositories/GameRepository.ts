@@ -121,7 +121,17 @@ function deserializeGame(row: PrismaGameRow): Game {
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
     settings,
-    allThemes: JSON.parse(row.allThemesJson) as Theme[],
+    allThemes: (JSON.parse(row.allThemesJson) as Theme[]).map((theme) => ({
+      ...theme,
+      questions: theme.questions.map((q) => ({
+        ...q,
+        // buildCurrentQuestion в gameEngine.ts читает question.media для PublicGameState.
+        // Если q.media ещё не задан — строим его из плоских полей mediaType/mediaUrl.
+        media: q.media ?? (q.mediaType && q.mediaUrl
+          ? { type: q.mediaType as "image" | "audio" | "video", url: q.mediaUrl }
+          : undefined),
+      })),
+    })),
     usedThemeIds: JSON.parse(row.usedThemeIdsJson) as string[],
     selectedThemeIdsByRound: JSON.parse(row.selectedThemesByRoundJson) as Record<number, string[]>,
     currentQuestionState: row.currentQuestionStateJson

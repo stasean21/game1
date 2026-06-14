@@ -26,7 +26,9 @@ export type Question = {
   text: string;
   answer: string;
   type: QuestionType;
-  media?: QuestionMedia;
+  media?: QuestionMedia;                         // для PublicGameState (buildCurrentQuestion)
+  mediaType?: "image" | "audio" | "video";      // первичное плоское поле хранения
+  mediaUrl?: string;                             // первичное плоское поле хранения
   status: QuestionStatus;
 };
 

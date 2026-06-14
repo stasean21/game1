@@ -1,3 +1,5 @@
+import path from "path";
+import fs from "fs";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
@@ -31,6 +33,15 @@ const PORT = process.env.PORT ?? 3001;
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// ── Uploads ──────────────────────────────────────────────────────────────────
+// Создаём папку uploads/ при старте, если её нет.
+// Файлы доступны по http://localhost:3001/uploads/<filename>
+const uploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+app.use("/uploads", express.static(uploadsDir));
 
 const httpServer = createServer(app);
 
