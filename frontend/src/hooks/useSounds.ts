@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect } from "react";
+import { useRef, useCallback, useEffect, useMemo } from "react";
 
 export function useSounds() {
   const ctxRef = useRef<AudioContext | null>(null);
@@ -82,5 +82,5 @@ export function useSounds() {
     } catch { /* silent fail */ }
   }, []);
 
-  return { playBuzz, playCorrect, playWrong };
+  return useMemo(() => ({ playBuzz, playCorrect, playWrong }), [playBuzz, playCorrect, playWrong]);
 }
