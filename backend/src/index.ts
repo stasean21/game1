@@ -277,6 +277,18 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
+  // host:playMedia — ведущий запускает воспроизведение медиа текущего вопроса на общем экране
+  socket.on("host:playMedia", async (payload: { gameId: string; hostToken: string }) => {
+    const game = await store.getGame(payload.gameId);
+    if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
+    if (game.hostToken !== payload.hostToken) {
+      socket.emit("error", { code: "UNAUTHORIZED", message: "Неверный hostToken" });
+      return;
+    }
+    console.log(`[host] play media in game ${game.id}`);
+    io.to(`game:${game.id}`).emit("media:play");
+  });
+
   socket.on("host:removeTeam", async (payload: { gameId: string; hostToken: string; teamId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }

@@ -12,6 +12,11 @@ export type GameStatus =
 
 export type QuestionStatus = "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED";
 
+export type QuestionMedia = {
+  type: "image" | "audio" | "video";
+  url: string;
+};
+
 export type PublicGameState = {
   gameId: string;
   status: GameStatus;
@@ -35,6 +40,7 @@ export type PublicGameState = {
     price: number;
     text: string;
     answer: string;
+    media?: QuestionMedia;
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;

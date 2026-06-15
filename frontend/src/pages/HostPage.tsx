@@ -16,7 +16,14 @@ type GameListItem = {
   isFinished: boolean;
 };
 
-type EditorQ = { id: string; price: number; text: string; answer: string };
+type EditorQ = {
+  id: string;
+  price: number;
+  text: string;
+  answer: string;
+  mediaType?: "image" | "audio" | "video";
+  mediaUrl?: string;
+};
 type EditorTheme = { id: string; title: string; questions: EditorQ[] };
 
 function genId(): string {
@@ -79,6 +86,8 @@ export function HostPage() {
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorSaveError, setEditorSaveError] = useState<string | null>(null);
   const [editorSavedOk, setEditorSavedOk] = useState(false);
+  const [editorMediaUploadingId, setEditorMediaUploadingId] = useState<string | null>(null);
+  const [editorMediaErrors, setEditorMediaErrors] = useState<Record<string, string>>({});
 
   const selectionInitialised = useRef(false);
   const hostTokenRef = useRef<string | null>(null);
@@ -145,12 +154,19 @@ export function HostPage() {
         const tp: number = settings.themesPerRound ?? 5;
         const rp: Record<number, number[]> = settings.roundPrices ?? {};
         const rounds: EditorTheme[][] = Array.from({ length: rc }, () => []);
-        (allThemes as Array<{ id: string; title: string; questions: Array<{ id: string; price: number; text: string; answer: string }> }>).forEach((t, i) => {
+        (allThemes as Array<{ id: string; title: string; questions: Array<{ id: string; price: number; text: string; answer: string; mediaType?: "image" | "audio" | "video"; mediaUrl?: string }> }>).forEach((t, i) => {
           const ridx = Math.min(Math.floor(i / tp), rc - 1);
           rounds[ridx].push({
             id: t.id,
             title: t.title,
-            questions: t.questions.map((q) => ({ id: q.id, price: q.price, text: q.text, answer: q.answer })),
+            questions: t.questions.map((q) => ({
+              id: q.id,
+              price: q.price,
+              text: q.text,
+              answer: q.answer,
+              mediaType: q.mediaType,
+              mediaUrl: q.mediaUrl,
+            })),
           });
         });
         setEditorRounds(rounds);
@@ -199,6 +215,9 @@ export function HostPage() {
           type: "NORMAL",
           status: "AVAILABLE",
           themeId: theme.id,
+          mediaType: q.mediaType,
+          mediaUrl: q.mediaUrl,
+          media: q.mediaType && q.mediaUrl ? { type: q.mediaType, url: q.mediaUrl } : undefined,
         })),
       }));
       const res = await fetch(`/api/games/${gameId}/editor`, {
@@ -304,6 +323,64 @@ export function HostPage() {
       )
     );
     setEditorSavedOk(false);
+  }
+
+  function setEditorQuestionMedia(
+    roundIdx: number,
+    themeIdx: number,
+    qIdx: number,
+    media: { mediaType?: "image" | "audio" | "video"; mediaUrl?: string }
+  ) {
+    setEditorRounds((prev) =>
+      prev.map((r, i) =>
+        i === roundIdx
+          ? r.map((t, j) =>
+              j === themeIdx
+                ? {
+                    ...t,
+                    questions: t.questions.map((q, k) =>
+                      k === qIdx ? { ...q, ...media } : q
+                    ),
+                  }
+                : t
+            )
+          : r
+      )
+    );
+    setEditorSavedOk(false);
+  }
+
+  async function handleEditorMediaUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+    roundIdx: number,
+    themeIdx: number,
+    qIdx: number,
+    questionId: string
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    setEditorMediaUploadingId(questionId);
+    setEditorMediaErrors((prev) => ({ ...prev, [questionId]: "" }));
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Ошибка загрузки");
+      setEditorQuestionMedia(roundIdx, themeIdx, qIdx, { mediaType: data.mediaType, mediaUrl: data.mediaUrl });
+    } catch (err) {
+      setEditorMediaErrors((prev) => ({
+        ...prev,
+        [questionId]: err instanceof Error ? err.message : "Ошибка загрузки",
+      }));
+    } finally {
+      setEditorMediaUploadingId(null);
+      e.target.value = "";
+    }
+  }
+
+  function handleEditorMediaRemove(roundIdx: number, themeIdx: number, qIdx: number) {
+    setEditorQuestionMedia(roundIdx, themeIdx, qIdx, { mediaType: undefined, mediaUrl: undefined });
   }
 
   async function handleUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -413,6 +490,12 @@ export function HostPage() {
     if (!gameId || !hostTokenRef.current) return;
     setError(null);
     socket.emit("host:markWrong", { gameId, hostToken: hostTokenRef.current });
+  }
+
+  function handlePlayMedia() {
+    if (!gameId || !hostTokenRef.current) return;
+    setError(null);
+    socket.emit("host:playMedia", { gameId, hostToken: hostTokenRef.current });
   }
 
   function handleCloseQuestion() {
@@ -623,27 +706,76 @@ export function HostPage() {
                             </div>
 
                             {theme.questions.map((q, qIdx) => (
-                              <div key={q.id} style={s.editorQRow}>
-                                <input
-                                  type="number"
-                                  style={{ ...s.editorInput, width: "64px", flex: "none", textAlign: "center" }}
-                                  value={q.price}
-                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "price", Number(e.target.value))}
-                                  min={0}
-                                />
-                                <input
-                                  style={{ ...s.editorInput, flex: 2 }}
-                                  placeholder="Вопрос"
-                                  value={q.text}
-                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "text", e.target.value)}
-                                />
-                                <input
-                                  style={{ ...s.editorInput, flex: 1 }}
-                                  placeholder="Ответ"
-                                  value={q.answer}
-                                  onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "answer", e.target.value)}
-                                />
-                                <button style={s.btnRemove} onClick={() => handleRemoveQuestion(roundIdx, themeIdx, qIdx)} title="Удалить вопрос">×</button>
+                              <div key={q.id}>
+                                <div style={s.editorQRow}>
+                                  <input
+                                    type="number"
+                                    style={{ ...s.editorInput, width: "64px", flex: "none", textAlign: "center" }}
+                                    value={q.price}
+                                    onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "price", Number(e.target.value))}
+                                    min={0}
+                                  />
+                                  <input
+                                    style={{ ...s.editorInput, flex: 2 }}
+                                    placeholder="Вопрос"
+                                    value={q.text}
+                                    onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "text", e.target.value)}
+                                  />
+                                  <input
+                                    style={{ ...s.editorInput, flex: 1 }}
+                                    placeholder="Ответ"
+                                    value={q.answer}
+                                    onChange={(e) => handleQuestionField(roundIdx, themeIdx, qIdx, "answer", e.target.value)}
+                                  />
+                                  <button style={s.btnRemove} onClick={() => handleRemoveQuestion(roundIdx, themeIdx, qIdx)} title="Удалить вопрос">×</button>
+                                </div>
+
+                                {/* Медиа вопроса */}
+                                <div style={s.editorMediaRow}>
+                                  <span style={{ ...s.dimmed, fontSize: "0.72rem" }}>Медиа:</span>
+
+                                  {q.mediaType === "image" && q.mediaUrl && (
+                                    <img src={q.mediaUrl} alt="" style={s.editorMediaThumb} />
+                                  )}
+                                  {q.mediaType === "audio" && q.mediaUrl && (
+                                    <div style={s.editorMediaIconSm} title={q.mediaUrl}>🎵</div>
+                                  )}
+                                  {q.mediaType === "video" && q.mediaUrl && (
+                                    <div style={s.editorMediaIconSm} title={q.mediaUrl}>🎬</div>
+                                  )}
+
+                                  <label style={{
+                                    ...s.btnEditorAdd,
+                                    cursor: editorMediaUploadingId === q.id ? "wait" : "pointer",
+                                    opacity: editorMediaUploadingId === q.id ? 0.6 : 1,
+                                    marginTop: 0,
+                                  }}>
+                                    {editorMediaUploadingId === q.id
+                                      ? "Загрузка…"
+                                      : q.mediaUrl ? "Заменить файл" : "Выбрать файл"}
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"
+                                      onChange={(e) => handleEditorMediaUpload(e, roundIdx, themeIdx, qIdx, q.id)}
+                                      disabled={editorMediaUploadingId === q.id}
+                                      style={{ display: "none" }}
+                                    />
+                                  </label>
+
+                                  {q.mediaUrl && (
+                                    <button
+                                      style={s.btnRemove}
+                                      onClick={() => handleEditorMediaRemove(roundIdx, themeIdx, qIdx)}
+                                      title="Убрать медиа"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+
+                                  {editorMediaErrors[q.id] && (
+                                    <span style={{ color: "#f87171", fontSize: "0.72rem" }}>{editorMediaErrors[q.id]}</span>
+                                  )}
+                                </div>
                               </div>
                             ))}
 
@@ -817,6 +949,11 @@ export function HostPage() {
           <p style={{ color: "#E4E4E7", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
             {gameState.currentQuestion.text}
           </p>
+          {gameState.currentQuestion.media?.type === "audio" && (
+            <button style={{ ...s.btnSmPrimary, marginTop: "12px" }} onClick={handlePlayMedia}>
+              ▶ Воспроизвести
+            </button>
+          )}
           <p style={{ ...s.dimmed, marginTop: "12px" }}>Ждём нажатия игроков…</p>
           <button style={{ ...s.btnLink, marginTop: "8px" }} onClick={handleCloseQuestion}>
             Пропустить вопрос
@@ -837,6 +974,11 @@ export function HostPage() {
             <p style={{ color: "#10B981", fontSize: "0.85rem", margin: "6px 0 12px" }}>
               Ответ: <strong>{q.answer}</strong>
             </p>
+            {q.media?.type === "audio" && (
+              <button style={{ ...s.btnSmPrimary, marginBottom: "12px" }} onClick={handlePlayMedia}>
+                ▶ Воспроизвести
+              </button>
+            )}
             <p style={{ color: "#6366F1", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 16px" }}>
               Отвечает: {team?.name ?? "…"}
             </p>
@@ -1308,6 +1450,32 @@ const s: Record<string, React.CSSProperties> = {
     gap: "6px",
     alignItems: "center",
     marginBottom: "5px",
+  },
+  editorMediaRow: {
+    display: "flex",
+    gap: "8px",
+    alignItems: "center",
+    marginBottom: "8px",
+    paddingLeft: "2px",
+  },
+  editorMediaThumb: {
+    width: "40px",
+    height: "28px",
+    borderRadius: "4px",
+    objectFit: "cover" as const,
+    border: "1px solid rgba(255,255,255,0.1)",
+  },
+  editorMediaIconSm: {
+    width: "28px",
+    height: "28px",
+    borderRadius: "4px",
+    background: "rgba(99,102,241,0.1)",
+    border: "1px solid rgba(99,102,241,0.25)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "0.9rem",
+    flexShrink: 0,
   },
   editorInput: {
     background: "rgba(255,255,255,0.05)",

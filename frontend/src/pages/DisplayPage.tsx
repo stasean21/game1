@@ -13,6 +13,7 @@ export function DisplayPage() {
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const prevStateRef = useRef<PublicGameState | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const sounds = useSounds();
 
   const playerUrl = `${window.location.origin}/player/${gameId}`;
@@ -38,6 +39,9 @@ export function DisplayPage() {
     socket.on("error", (err: { code: string; message: string }) => {
       setError(err.message);
     });
+    socket.on("media:play", () => {
+      audioRef.current?.play().catch(() => {});
+    });
 
     if (gameId) {
       socket.emit("display:join", { gameId });
@@ -46,6 +50,7 @@ export function DisplayPage() {
     return () => {
       socket.off("game:state");
       socket.off("error");
+      socket.off("media:play");
       socket.disconnect();
     };
   }, [gameId, sounds]);
@@ -166,6 +171,12 @@ export function DisplayPage() {
           <p style={s.questionMeta}>
             {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
           </p>
+          {gameState.currentQuestion.media?.type === "image" && gameState.currentQuestion.media.url && (
+            <QuestionImage url={gameState.currentQuestion.media.url} />
+          )}
+          {gameState.currentQuestion.media?.type === "audio" && gameState.currentQuestion.media.url && (
+            <QuestionAudio url={gameState.currentQuestion.media.url} audioRef={audioRef} />
+          )}
           <p style={s.questionText}>{gameState.currentQuestion.text}</p>
           <div style={{
             ...s.timerRing,
@@ -190,6 +201,12 @@ export function DisplayPage() {
             <p style={s.questionMeta}>
               {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
             </p>
+            {gameState.currentQuestion.media?.type === "image" && gameState.currentQuestion.media.url && (
+              <QuestionImage url={gameState.currentQuestion.media.url} />
+            )}
+            {gameState.currentQuestion.media?.type === "audio" && gameState.currentQuestion.media.url && (
+              <QuestionAudio url={gameState.currentQuestion.media.url} audioRef={audioRef} />
+            )}
             <p style={s.questionText}>{gameState.currentQuestion.text}</p>
             <div style={s.answeringBadge}>
               Отвечает: <strong style={{ color: "#E4E4E7" }}>{team?.name ?? "…"}</strong>
@@ -259,6 +276,51 @@ export function DisplayPage() {
         <p style={s.waiting}>Статус: {gameState.status}</p>
       )}
     </div>
+  );
+}
+
+function QuestionImage({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <p style={s.mediaError}>Изображение недоступно</p>;
+  }
+
+  return (
+    <div style={s.questionImageWrap}>
+      <img
+        src={url}
+        alt=""
+        style={s.questionImage}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+function QuestionAudio({
+  url,
+  audioRef,
+}: {
+  url: string;
+  audioRef: React.RefObject<HTMLAudioElement>;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <p style={s.mediaError}>Аудиофайл недоступен</p>;
+  }
+
+  return (
+    <audio
+      ref={audioRef}
+      controls
+      src={url}
+      style={s.questionAudio}
+      onError={() => setFailed(true)}
+    >
+      Аудиофайл недоступен
+    </audio>
   );
 }
 
@@ -430,6 +492,29 @@ const s: Record<string, React.CSSProperties> = {
     maxWidth: "960px",
     width: "100%",
     padding: "2rem",
+  },
+  questionImageWrap: {
+    width: "100%",
+    maxHeight: "55vh",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  questionImage: {
+    maxWidth: "100%",
+    maxHeight: "55vh",
+    objectFit: "contain" as const,
+    borderRadius: "12px",
+    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px",
+  },
+  mediaError: {
+    fontSize: "clamp(1rem, 2vw, 1.4rem)",
+    color: "#f87171",
+    fontWeight: "600",
+    margin: 0,
+  },
+  questionAudio: {
+    width: "min(100%, 480px)",
   },
   questionMeta: {
     fontSize: "clamp(1rem, 2vw, 1.6rem)",
