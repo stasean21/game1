@@ -45,6 +45,8 @@ function serializeGame(game: Game) {
     currentQuestionStateJson: game.currentQuestionState
       ? JSON.stringify(game.currentQuestionState)
       : null,
+    // Этап 16: QuestionSet, из которого создана игра (nullable — старые игры)
+    questionSetId: game.questionSetId ?? null,
   };
 }
 
@@ -139,6 +141,7 @@ function deserializeGame(row: PrismaGameRow): Game {
       : undefined,
     teams: row.teams.map(deserializeTeam),
     scoreEvents: row.scoreEvents.map(deserializeScoreEvent),
+    questionSetId: row.questionSetId ?? undefined,
   };
 }
 

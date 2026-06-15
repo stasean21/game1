@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { socket } from "../socket";
-import type { PublicGameState } from "../types";
+import type { PublicGameState, GameSourceSet } from "../types";
 import { GameBoard } from "../components/GameBoard";
 import { useCountdown } from "../hooks/useCountdown";
+import { useAuth } from "../context/AuthContext";
 
 // ── Тип ответа GET /api/games ────────────────────────────────────────────────
 type GameListItem = {
@@ -56,11 +57,12 @@ function formatDate(ts: number): string {
 export function HostPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
   const [connected, setConnected] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourceSet, setSourceSet] = useState<GameSourceSet | null>(null);
 
   const [localSelectedIds, setLocalSelectedIds] = useState<string[]>([]);
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
@@ -125,6 +127,15 @@ export function HostPage() {
       socket.off("error");
       socket.disconnect();
     };
+  }, [gameId]);
+
+  // Загружаем набор вопросов, из которого создана игра (для отображения в шапке)
+  useEffect(() => {
+    if (!gameId) return;
+    fetch(`/api/games/${gameId}/source-set`)
+      .then((r) => r.json())
+      .then((data: { questionSet: GameSourceSet | null }) => setSourceSet(data.questionSet))
+      .catch(() => setSourceSet(null));
   }, [gameId]);
 
   // Загружаем список сохранённых игр только когда нет активного gameId
@@ -425,16 +436,6 @@ export function HostPage() {
     }
   }
 
-  function handleCreateGame() {
-    setCreating(true);
-    setError(null);
-    socket.emit("host:createGame", {}, (res: { gameId: string; hostToken: string }) => {
-      localStorage.setItem(`hostToken_${res.gameId}`, res.hostToken);
-      setCreating(false);
-      navigate(`/host/${res.gameId}`);
-    });
-  }
-
   function handleStartGame() {
     if (!gameId || !hostTokenRef.current) return;
     setError(null);
@@ -545,6 +546,41 @@ export function HostPage() {
     }
   }
 
+  // ── Меню аккаунта ────────────────────────────────────────────────────────────
+
+  function handleLogout() {
+    logout();
+    navigate("/host");
+  }
+
+  function renderAccountMenu() {
+    if (user) {
+      return (
+        <>
+          <button style={s.btnLink} onClick={() => navigate("/sets")}>
+            Мои наборы
+          </button>
+          <button style={s.btnLink} onClick={() => navigate("/profile")}>
+            Профиль
+          </button>
+          <button style={s.btnLink} onClick={handleLogout}>
+            Выйти
+          </button>
+        </>
+      );
+    }
+    return (
+      <>
+        <button style={s.btnLink} onClick={() => navigate("/login")}>
+          Войти
+        </button>
+        <button style={s.btnLink} onClick={() => navigate("/register")}>
+          Регистрация
+        </button>
+      </>
+    );
+  }
+
   // ── Экран без gameId ─────────────────────────────────────────────────────────
 
   if (!gameId) {
@@ -615,22 +651,27 @@ export function HostPage() {
             </ul>
           </div>
 
-          <button style={s.btnLink} onClick={handleCreateGame} disabled={creating}>
-            {creating ? "Создаём игру…" : "+ Создать новую игру"}
-          </button>
+          <div style={s.linkRow}>
+            <button style={s.btnLink} onClick={() => navigate("/sets")}>
+              + Новая игра из набора
+            </button>
+            {renderAccountMenu()}
+          </div>
         </div>
       );
     }
 
-    // Нет игр → обычный экран создания
+    // Нет игр → предлагаем создать игру из набора вопросов
     return (
       <div style={s.container}>
         <h1 style={s.logo}>СВОЯ ИГРА</h1>
         <p style={s.subtitle}>Панель ведущего</p>
         {error && <p style={s.error}>{error}</p>}
-        <button style={s.btnPrimary} onClick={handleCreateGame} disabled={creating}>
-          {creating ? "Создаём игру…" : "Создать игру"}
+        <p style={s.dimmed}>Чтобы начать игру, выберите набор вопросов</p>
+        <button style={s.btnPrimary} onClick={() => navigate("/sets")}>
+          Мои наборы вопросов →
         </button>
+        <div style={s.linkRow}>{renderAccountMenu()}</div>
         <p style={s.socketStatus}>
           <span style={{ color: connected ? "#10B981" : "#ef4444" }}>●</span>{" "}
           {connected ? "Подключено" : "Нет связи"}
@@ -657,6 +698,13 @@ export function HostPage() {
           {connected ? "●" : "○"}
         </span>
       </div>
+
+      {sourceSet && (
+        <p style={s.dimmed}>
+          Набор: <strong style={{ color: "#E4E4E7" }}>{sourceSet.title || "Без названия"}</strong> ·{" "}
+          {sourceSet.themesCount} тем · {sourceSet.questionsCount} вопросов
+        </p>
+      )}
 
       {error && <p style={s.error}>{error}</p>}
 

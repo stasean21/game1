@@ -103,6 +103,8 @@ export type Game = {
   scoreEvents: ScoreEvent[];
   createdAt: number;
   updatedAt: number;
+  // Этап 16: QuestionSet, из которого создана игра (отсутствует у старых игр)
+  questionSetId?: string;
 };
 
 export type PublicGameState = {

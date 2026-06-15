@@ -27,6 +27,11 @@ import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
 import { GameRecoveryService } from "./services/GameRecoveryService";
 import { uploadRouter } from "./routes/upload";
+import { questionSetsRouter } from "./routes/questionSets";
+import { authRouter } from "./routes/auth";
+import { gamesRouter } from "./routes/games";
+import { profileRouter } from "./routes/profile";
+import { libraryRouter } from "./routes/library";
 import { QuestionRepository } from "./repositories/QuestionRepository";
 import { prisma } from "./db";
 import type { Game } from "./types";
@@ -89,6 +94,21 @@ app.delete("/api/games/:gameId", async (req, res) => {
 
 // POST /api/upload — загрузка медиафайла (multer, multipart/form-data)
 app.use("/api", uploadRouter);
+
+// Регистрация / вход / текущий пользователь
+app.use("/api", authRouter);
+
+// CRUD для библиотеки наборов вопросов (QuestionSet)
+app.use("/api", questionSetsRouter);
+
+// Создание игры из набора вопросов (QuestionSet → Game)
+app.use("/api", gamesRouter);
+
+// Статистика личного кабинета (количество игр/наборов, последние игры)
+app.use("/api", profileRouter);
+
+// Публичная библиотека наборов вопросов
+app.use("/api", libraryRouter);
 
 // PATCH /api/games/:gameId/questions/:questionId/media
 // Привязывает уже загруженный файл к конкретному вопросу в игре.
@@ -342,7 +362,12 @@ io.on("connection", (socket) => {
     const result = await markWrong(game, payload.hostToken);
     if (!result.ok) { socket.emit("error", { code: "MARK_FAILED", message: result.error }); return; }
     if (game.status === "BUZZER_OPEN" && game.currentQuestionState?.buzzerDeadline) {
+      // Команда исключена, но ещё есть те, кто может нажать — таймер продолжает
+      // отсчёт до того же дедлайна, что и был открыт изначально.
       startBuzzerTimer(game.id, game.currentQuestionState.buzzerDeadline);
+    } else {
+      // Все команды исключены — вопрос сгорел, отменяем таймер.
+      clearBuzzerTimer(game.id);
     }
     console.log(`[host] marked WRONG in game ${game.id}, status → ${game.status}`);
     broadcastGameState(game);
