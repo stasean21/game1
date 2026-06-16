@@ -60,9 +60,17 @@ model Game {
   // Game.currentQuestionState?: CurrentQuestionState (вложен AnswerAttempt[])
   currentQuestionStateJson String?
 
+  // ── Этап 16 ───────────────────────────────────────────────────────────────
+  // QuestionSet, из которого создана игра. Nullable — старые игры (созданные
+  // до этапа 16 пустыми, через редактор) продолжают открываться без набора.
+  questionSetId String?
+
   // ── Реляции ───────────────────────────────────────────────────────────────
   teams       Team[]
   scoreEvents ScoreEvent[]
+  questionSet QuestionSet? @relation(fields: [questionSetId], references: [id], onDelete: SetNull)
+
+  @@index([questionSetId])
 }
 
 // ── Team ──────────────────────────────────────────────────────────────────────
@@ -117,4 +125,76 @@ model ScoreEvent {
   // ScoreEventRepository.findByTeamId(teamId)  — история очков команды
   @@index([gameId])
   @@index([teamId])
+}
+
+// ── User ──────────────────────────────────────────────────────────────────────
+// Этап 15: пользователи и личный кабинет.
+// Без ролей, без OAuth — только email + passwordHash (bcrypt) + JWT.
+
+model User {
+  id           String @id
+  email        String @unique
+  passwordHash String
+  displayName  String
+  createdAt    BigInt // Date.now() — Unix ms
+  updatedAt    BigInt // Date.now() — Unix ms
+
+  questionSets QuestionSet[]
+}
+
+// ── QuestionSet / ThemeTemplate / QuestionTemplate ──────────────────────────────
+// Этап 14: библиотека наборов вопросов, отделённая от игровых сессий (Game).
+// Game.allThemes продолжает работать как раньше — эти модели пока не связаны с Game.
+//
+// Этап 15: QuestionSet принадлежит User (ownerId).
+
+model QuestionSet {
+  id          String @id
+  ownerId     String
+  title       String
+  description String @default("")
+  createdAt   BigInt // Date.now() — Unix ms
+  updatedAt   BigInt // Date.now() — Unix ms
+
+  // ── Этап 17: публичная библиотека ────────────────────────────────────────
+  isPublic  Boolean @default(false)
+  forkCount Int     @default(0) // сколько раз набор скопировали себе
+  playCount Int     @default(0) // сколько раз по набору запускали игру
+
+  owner  User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  themes ThemeTemplate[]
+
+  // Этап 16: игровые сессии, созданные из этого набора (для статистики профиля)
+  games Game[]
+
+  @@index([ownerId])
+  @@index([isPublic])
+}
+
+model ThemeTemplate {
+  id            String @id
+  questionSetId String
+  title         String
+  sortOrder     Int    @default(0)
+
+  questionSet QuestionSet        @relation(fields: [questionSetId], references: [id], onDelete: Cascade)
+  questions   QuestionTemplate[]
+
+  @@index([questionSetId])
+}
+
+model QuestionTemplate {
+  id        String  @id
+  themeId   String
+  price     Int
+  text      String
+  answer    String
+  type      String  @default("NORMAL") // QuestionType union → String
+  mediaType String? // "image" | "audio" | "video"
+  mediaUrl  String?
+  sortOrder Int     @default(0)
+
+  theme ThemeTemplate @relation(fields: [themeId], references: [id], onDelete: Cascade)
+
+  @@index([themeId])
 }

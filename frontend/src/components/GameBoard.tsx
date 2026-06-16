@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { PublicGameState } from "../types";
 
 type Team = PublicGameState["teams"][number];
@@ -11,23 +12,62 @@ type Props = {
 };
 
 export function GameBoard({ themes, teams, currentRound, onQuestionClick }: Props) {
+  const prevScoresRef = useRef<Record<string, number>>({});
+  const [jumping, setJumping] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const prev = prevScoresRef.current;
+    const changed: string[] = [];
+    for (const t of teams) {
+      if (prev[t.id] !== undefined && prev[t.id] !== t.score) changed.push(t.id);
+    }
+    if (changed.length) {
+      setJumping((cur) => {
+        const next = { ...cur };
+        for (const id of changed) next[id] = true;
+        return next;
+      });
+      const timer = setTimeout(() => {
+        setJumping((cur) => {
+          const next = { ...cur };
+          for (const id of changed) delete next[id];
+          return next;
+        });
+      }, 700);
+      prevScoresRef.current = Object.fromEntries(teams.map((t) => [t.id, t.score]));
+      return () => clearTimeout(timer);
+    }
+    prevScoresRef.current = Object.fromEntries(teams.map((t) => [t.id, t.score]));
+  }, [teams]);
+
   if (!themes.length) return null;
+
+  const maxScore = Math.max(0, ...teams.map((t) => t.score));
 
   return (
     <div style={s.wrapper}>
       {/* Scores */}
       <div style={s.scoreBar}>
-        {teams.map((t) => (
-          <div key={t.id} style={s.scoreItem}>
-            <span style={s.scoreName}>{t.name}</span>
-            <span style={{
-              ...s.scoreValue,
-              color: t.score < 0 ? "#f87171" : "#6366F1",
-            }}>
-              {t.score > 0 ? `+${t.score}` : t.score}
-            </span>
-          </div>
-        ))}
+        {teams.map((t) => {
+          const isLeader = maxScore > 0 && t.score === maxScore;
+          return (
+            <div key={t.id} className={isLeader ? "leader" : undefined} style={{ ...s.scoreItem, ...(isLeader ? s.scoreItemLeader : {}) }}>
+              <span style={s.scoreName}>
+                {isLeader && <span style={s.crown}>👑</span>}
+                {t.name}
+              </span>
+              <span
+                className={jumping[t.id] ? "score-jump" : undefined}
+                style={{
+                  ...s.scoreValue,
+                  color: t.score < 0 ? "#f87171" : isLeader ? "#FBBF24" : "#6366F1",
+                }}
+              >
+                {t.score > 0 ? `+${t.score}` : t.score}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       <p style={s.roundLabel}>Раунд {currentRound}</p>
@@ -135,6 +175,16 @@ const s: Record<string, React.CSSProperties> = {
     flexDirection: "column",
     alignItems: "center",
     gap: "2px",
+    padding: "4px 14px",
+    borderRadius: "10px",
+    border: "1px solid transparent",
+    transition: "border-color 0.3s ease",
+  },
+  scoreItemLeader: {
+    background: "rgba(251, 191, 36, 0.08)",
+  },
+  crown: {
+    marginRight: "4px",
   },
   scoreName: {
     fontSize: "clamp(0.75rem, 1.2vw, 1rem)",

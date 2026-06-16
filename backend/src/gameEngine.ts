@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
+import type { Game, GameSettings, PublicGameState, Team, Question, Theme } from "./types";
 import { persistenceService } from "./services/PersistenceService";
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
@@ -102,7 +102,7 @@ export async function setTeamDisconnected(game: Game, socketId: string): Promise
 
 // ── Создание игры ────────────────────────────────────────────────────────────
 
-export async function createGame(): Promise<Game> {
+export async function createGame(allThemes: Theme[] = [], questionSetId?: string): Promise<Game> {
   const now = Date.now();
   const game: Game = {
     id: generateGameId(),
@@ -110,13 +110,14 @@ export async function createGame(): Promise<Game> {
     status: "LOBBY",
     currentRound: 1,
     teams: [],
-    allThemes: [],
+    allThemes,
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
     settings: defaultSettings,
     scoreEvents: [],
     createdAt: now,
     updatedAt: now,
+    questionSetId,
   };
   await persistenceService.saveGame(game);
   return game;
@@ -324,7 +325,7 @@ export async function markWrong(game: Game, hostToken: string): Promise<Result> 
   const allExcluded = game.teams.every((t) => qs.excludedTeamIds.includes(t.id));
 
   if (allExcluded) {
-    // Сжигаем вопрос — все команды ошиблись
+    // Сжигаем вопрос — все команды ошиблись, теперь можно показать правильный ответ
     for (const theme of game.allThemes) {
       const q = theme.questions.find((q) => q.id === qs.questionId);
       if (q) { q.status = "BURNED"; break; }
@@ -332,9 +333,8 @@ export async function markWrong(game: Game, hostToken: string): Promise<Result> 
     game.currentQuestionState = undefined;
     game.status = nextStatusAfterQuestion(game);
   } else {
-    // Открываем бузер для оставшихся команд, даём им свежие 30 секунд
-    qs.buzzerStartedAt = now;
-    qs.buzzerDeadline = now + game.settings.questionTimeLimitSeconds * 1000;
+    // Остаются команды, которые ещё не отвечали — снова открываем кнопку.
+    // Таймер НЕ сбрасывается: buzzerDeadline остаётся прежним, отсчёт продолжается.
     game.status = "BUZZER_OPEN";
   }
 

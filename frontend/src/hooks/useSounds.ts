@@ -82,5 +82,124 @@ export function useSounds() {
     } catch { /* silent fail */ }
   }, []);
 
-  return useMemo(() => ({ playBuzz, playCorrect, playWrong }), [playBuzz, playCorrect, playWrong]);
+  // Восходящая золотая фанфара — открытие вопроса
+  const playOpenQuestion = useCallback(() => {
+    try {
+      const ctx = getCtx();
+      [523, 659, 784].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.07;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+        osc.start(t);
+        osc.stop(t + 0.35);
+      });
+    } catch { /* silent fail */ }
+  }, []);
+
+  // Короткий торжественный аккорд — смена лидера
+  const playLeaderChange = useCallback(() => {
+    try {
+      const ctx = getCtx();
+      [659, 830, 988, 1318].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.05;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    } catch { /* silent fail */ }
+  }, []);
+
+  // Барабанная дробь-наезд — начало раунда
+  const playRoundStart = useCallback(() => {
+    try {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      for (let i = 0; i < 6; i++) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "square";
+        osc.frequency.value = 110;
+        const t = now + i * 0.09;
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      }
+      const horn = ctx.createOscillator();
+      const hornGain = ctx.createGain();
+      horn.connect(hornGain);
+      hornGain.connect(ctx.destination);
+      horn.type = "sawtooth";
+      horn.frequency.setValueAtTime(220, now + 0.6);
+      horn.frequency.exponentialRampToValueAtTime(440, now + 0.95);
+      hornGain.gain.setValueAtTime(0.001, now + 0.6);
+      hornGain.gain.exponentialRampToValueAtTime(0.18, now + 0.7);
+      hornGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+      horn.start(now + 0.6);
+      horn.stop(now + 1.0);
+    } catch { /* silent fail */ }
+  }, []);
+
+  // Финальная победная мелодия — конец игры
+  const playGameOver = useCallback(() => {
+    try {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      [523, 659, 784, 1046, 1318].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        const t = now + i * 0.18;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.22, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+    } catch { /* silent fail */ }
+  }, []);
+
+  // Тиканье таймера — громче с уменьшением оставшихся секунд (5..1)
+  const playTick = useCallback((secondsLeft: number) => {
+    try {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      const volume = Math.min(0.5, 0.12 + (5 - secondsLeft) * 0.08);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "square";
+      osc.frequency.value = 1000;
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } catch { /* silent fail */ }
+  }, []);
+
+  return useMemo(
+    () => ({ playBuzz, playCorrect, playWrong, playOpenQuestion, playLeaderChange, playRoundStart, playGameOver, playTick }),
+    [playBuzz, playCorrect, playWrong, playOpenQuestion, playLeaderChange, playRoundStart, playGameOver, playTick]
+  );
 }
