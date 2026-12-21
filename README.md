@@ -30,6 +30,16 @@
 
 ## Запуск
 
+Актуальная версия находится в ветке `main`. Для новой локальной копии выполните
+
+```bash
+git clone --branch main https://github.com/stasean21/game1.git
+cd game1
+```
+
+В корне проекта установите зависимости, примените миграции и запустите оба сервера
+
+
 ```bash
 npm ci
 npm ci --prefix frontend
@@ -43,7 +53,8 @@ npm run dev
 - Кабинет организатора — http://localhost:5173/dashboard
 - Создание игры — http://localhost:5173/host
 
-- Дорожная карта: http://localhost:5173/roadmap
+- Дорожная карта без регистрации — http://localhost:5173/roadmap
+- [Макет библиотеки пакетов](docs/prototypes/library.html) открывается отдельным HTML-файлом в браузере. Данные макета сохраняются локально.
 
 Проверено на Node.js 24 и npm 11. Команда `db:setup` генерирует клиент Prisma, создаёт при необходимости локальный файл SQLite и применяет миграции без очистки данных. Для первой установки нужны npm и доступ к `binaries.prisma.sh`.
 
