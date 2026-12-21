@@ -29,6 +29,7 @@ generator client {
 //   roundPricesJson            ← Game.settings.roundPrices: Record<number, number[]>
 
 model Game {
+  title        String @default("")
   id           String @id
   hostToken    String
   status       String @default("LOBBY")

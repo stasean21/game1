@@ -25,6 +25,7 @@ type PrismaScoreEventRow = PrismaGameRow["scoreEvents"][number];
 function serializeGame(game: Game) {
   return {
     id: game.id,
+    title: game.title,
     hostToken: game.hostToken,
     status: game.status as string,
     currentRound: game.currentRound,
@@ -115,6 +116,7 @@ function deserializeGame(row: PrismaGameRow): Game {
 
   return {
     id: row.id,
+    title: row.title,
     hostToken: row.hostToken,
     status: row.status as GameStatus,
     currentRound: row.currentRound,

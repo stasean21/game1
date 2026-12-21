@@ -92,6 +92,7 @@ export type GameSettings = {
 };
 
 export type Game = {
+  title: string;
   id: string;
   hostToken: string;
   status: GameStatus;
@@ -108,6 +109,7 @@ export type Game = {
 };
 
 export type PublicGameState = {
+  title: string;
   gameId: string;
   status: GameStatus;
   currentRound: number;

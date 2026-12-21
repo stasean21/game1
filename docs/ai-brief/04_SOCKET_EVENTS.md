@@ -37,7 +37,8 @@ Payload:
 
 ```ts
 type HostCreateGamePayload = {
-  questionPackId?: string;
+  title?: string;
+  allThemes?: Theme[];
 };
 ```
 

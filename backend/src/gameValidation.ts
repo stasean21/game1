@@ -9,8 +9,8 @@ function nonempty(value: unknown): value is string {
 
 // Меняется только при изменении набора, а не при подключении команды.
 // Поддерживаем старые записи, где медиа хранилось только в плоских полях.
-export function editorRevision(themes: Theme[]): string {
-  const serialized = JSON.stringify(themes, (_key, value) => {
+export function editorRevision(themes: Theme[], title = ""): string {
+  const serialized = JSON.stringify([title, themes], (_key, value) => {
     if (value?.mediaType && value.mediaUrl && !value.media) {
       return { ...value, media: { type: value.mediaType, url: value.mediaUrl } };
     }
@@ -20,14 +20,15 @@ export function editorRevision(themes: Theme[]): string {
 }
 
 // Неполные наборы разрешено сохранять. Размер поля проверяется при старте.
-export function validateEditorThemes(themes: unknown): string | null {
+export function validateEditorThemes(themes: unknown, draft = false): string | null {
   if (!Array.isArray(themes) || !themes.length) return "Добавьте хотя бы одну тему";
+  const validText = (value: unknown) => draft ? typeof value === "string" : nonempty(value);
   const themeIds = new Set<string>();
   const questionIds = new Set<string>();
   for (const [i, theme] of themes.entries()) {
     if (!nonempty(theme?.id) || themeIds.has(theme.id)) return `Тема №${i + 1}: нужен уникальный ID`;
     themeIds.add(theme.id);
-    if (!nonempty(theme.title)) return `Тема №${i + 1}: укажите название`;
+    if (!validText(theme.title)) return `Тема №${i + 1}: укажите название`;
     if (!Array.isArray(theme.questions) || !theme.questions.length) return `В теме «${theme.title}» нет вопросов`;
     const prices = new Set<number>();
     for (const [j, q] of theme.questions.entries()) {
@@ -35,8 +36,8 @@ export function validateEditorThemes(themes: unknown): string | null {
       if (!nonempty(q?.id) || questionIds.has(q.id)) return `${field}: нужен уникальный ID`;
       questionIds.add(q.id);
       if (q.themeId !== theme.id) return `${field}: неверная привязка к теме`;
-      if (!nonempty(q.text)) return `${field}: укажите текст`;
-      if (!nonempty(q.answer)) return `${field}: укажите ответ`;
+      if (!validText(q.text)) return `${field}: укажите текст`;
+      if (!validText(q.answer)) return `${field}: укажите ответ`;
       if (q.status !== "AVAILABLE") return `${field}: вопрос должен быть доступен`;
       if (!Number.isSafeInteger(q.price) || q.price <= 0 || q.price > MAX_SCORE) {
         return `${field}: укажите целую цену от 1 до ${MAX_SCORE}`;
@@ -50,7 +51,7 @@ export function validateEditorThemes(themes: unknown): string | null {
 
 export function validateStart(game: Game, revision?: string): string | null {
   const { allThemes, settings } = game;
-  if (revision !== undefined && revision !== editorRevision(allThemes)) {
+  if (revision !== undefined && revision !== editorRevision(allThemes, game.title)) {
     return "Набор изменился. Обновите редактор перед стартом.";
   }
   const invalid = validateEditorThemes(allThemes);

@@ -97,7 +97,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     once(socket, "game:state", { signal: AbortSignal.timeout(timeout) }).then(([s]) => s);
   let host = await connect();
   const hostState = state(host);
-  const credentials = await host.timeout(timeout).emitWithAck("host:createGame", {});
+  const credentials = await host.timeout(timeout).emitWithAck("host:createGame", {title:"Вечер пятницы"});
   const { gameId } = credentials;
   const editor = "/api/games/" + gameId + "/editor";
   const allThemes = themes();
@@ -278,7 +278,26 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   await rejectedCommand("startGame", { revision: beforeMedia }, "START_FAILED");
   // Проверка запуска выполняется и для сохранённых ранее черновиков.
   const full = (await request(editor, { headers })).allThemes;
-  const draft = await save({ revision, allThemes: full.slice(0, 14) });
+  assert.equal((await request(editor, { headers })).title, "Вечер пятницы");
+  const unfinished = structuredClone(full);
+  unfinished[2].title = "";
+  unfinished[0].questions[0].answer = "";
+  const partial = { title:"Зимняя игра", allThemes:unfinished, revision };
+  assert.equal((await save(partial)).status,400);
+  assert.equal((await save({...partial,draft:true,title:"  "})).status,400);
+  const updated = await save({...partial,draft:true});
+  assert.equal(updated.status,200);
+  const stored = await request(editor, { headers });
+  assert.equal(stored.title, "Зимняя игра");
+  assert.equal(stored.allThemes[0].questions[0].answer, "");
+  assert.equal(stored.allThemes[0].questions[0].media.url, attachment.mediaUrl);
+  await rejectedCommand("startGame", { revision:stored.revision }, "START_FAILED");
+  const renamed = await save({...partial,draft:true,title:"Вечер пятницы",revision:stored.revision});
+  assert.equal(renamed.status,200);
+  const renamedRevision = (await renamed.json()).revision;
+  assert.notEqual(stored.revision,renamedRevision);
+  assert.equal((await save({...partial,draft:true,revision:stored.revision})).status,409);
+  const draft = await save({ revision:renamedRevision, allThemes: full.slice(0, 14) });
   assert.equal(draft.status, 200);
   const draftRevision = (await draft.json()).revision;
   await rejectedCommand("startGame", { revision: draftRevision }, "START_FAILED");
@@ -553,4 +572,17 @@ test("Общий таймер вопроса исключает время от�
   }
   now += 17679;
   assert.equal((await handleBuzz(game, "c", "c")).ok, false);
+});
+
+test("Черновик разрешает пустой текст, но сохраняет проверку цен и связей", () => {
+  const draft = themes().slice(0,15);
+  const q = draft[0].questions[0];
+  q.text = "";
+  assert.equal(validateEditorThemes(draft, true), null);
+  assert.match(validateStart({settings:defaultSettings,allThemes:draft}),/текст/);
+  q.price = 200;
+  assert.match(validateEditorThemes(draft,true),/цена/);
+  q.price = 100;
+  q.themeId = "other";
+  assert.match(validateEditorThemes(draft,true),/привязка/);
 });

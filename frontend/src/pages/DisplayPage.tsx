@@ -98,7 +98,7 @@ export function DisplayPage() {
       <section className={revealed ? "revealed" : ""}>
         {g.status === "LOBBY" && (
           <>
-            <h1>Присоединяйтесь к игре</h1>
+            <h1>{g.title || "Присоединяйтесь к игре"}</h1>
             <QRCodeSVG className="qr" value={playerUrl} size={260} level="M" />
             <b>{playerUrl}</b>
           </>

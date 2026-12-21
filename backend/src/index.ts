@@ -38,6 +38,7 @@ const PORT = process.env.PORT ?? 3001;
 
 const app = express();
 app.use(cors());
+app.use("/api/games/:gameId/editor", express.json({ limit: "2mb" }));
 app.use(express.json());
 
 // ── Uploads ──────────────────────────────────────────────────────────────────
@@ -77,6 +78,7 @@ app.get("/api/games", async (_req, res) => {
     res.json(
       games.map((g) => ({
         id: g.id,
+        title: g.title,
         status: g.status,
         currentRound: g.currentRound,
         teamsCount: g.teams.length,
@@ -167,8 +169,9 @@ app.get("/api/games/:gameId/editor", async (req, res) => {
     const game = await store.getGame(req.params.gameId);
     if (!game) return res.status(404).json({ error: "Игра не найдена" });
     return res.json({
+      title: game.title,
       allThemes: game.allThemes,
-      revision: editorRevision(game.allThemes),
+      revision: editorRevision(game.allThemes, game.title),
       settings: {
         roundsCount: game.settings.roundsCount,
         themesPerRound: game.settings.themesPerRound,
@@ -189,15 +192,21 @@ app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
     if (game.status !== "LOBBY")
       return res.status(400).json({ error: "Редактировать можно только в лобби" });
     const { allThemes, revision } = req.body ?? {};
-    if (revision !== undefined && revision !== editorRevision(game.allThemes)) {
+    if (revision !== undefined && revision !== editorRevision(game.allThemes, game.title)) {
       return res.status(409).json({ error: "Набор изменён в другой вкладке. Обновите редактор." });
     }
-    const validationError = validateEditorThemes(allThemes);
+    const title = req.body?.title ?? game.title;
+    if (typeof title !== "string" || title.length > 40 || (req.body?.title !== undefined && !title.trim())) {
+      return res.status(400).json({ error: "Введите название до 40 символов" });
+    }
+    const validationError = validateEditorThemes(allThemes, req.body?.draft === true);
     if (validationError) return res.status(400).json({ error: validationError });
+    game.title = title.trim();
     game.allThemes = allThemes as typeof game.allThemes;
     game.updatedAt = Date.now();
     await store.setGame(game);
-    return res.json({ ok: true, revision: editorRevision(game.allThemes) });
+    broadcastGameState(game);
+    return res.json({ ok: true, revision: editorRevision(game.allThemes, game.title) });
   } catch {
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -261,8 +270,22 @@ io.on("connection", (socket) => {
 
   // ── Ведущий ──────────────────────────────────────────────────────────────
 
-  socket.on("host:createGame", async (_payload, callback) => {
-    const game = await createGame();
+  socket.on("host:createGame", async (payload, callback) => {
+    const title = payload?.title ?? "";
+    const themes = payload?.allThemes ?? [];
+    if (typeof title !== "string" || title.length > 40 || (payload?.title !== undefined && !title.trim())
+        || !Array.isArray(themes) || (themes.length && validateEditorThemes(themes, true))) {
+      if (typeof callback === "function") callback({ error: "Проверьте название игры и набор вопросов" });
+      return;
+    }
+    let game: Game;
+    try {
+      game = await createGame(title.trim(), themes);
+    } catch (error) {
+      console.error("[host] createGame", error);
+      if (typeof callback === "function") callback({ error: "Не удалось создать игру" });
+      return;
+    }
     socket.join([`game:${game.id}`, `host:${game.id}`]);
     console.log(`[host] created game ${game.id}`);
     if (typeof callback === "function") {

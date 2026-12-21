@@ -18,6 +18,7 @@ export type QuestionMedia = {
 };
 
 export type PublicGameState = {
+  title: string;
   gameId: string;
   status: GameStatus;
   currentRound: number;

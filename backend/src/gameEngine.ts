@@ -106,7 +106,7 @@ export async function setTeamDisconnected(game: Game, socketId: string): Promise
 
 // ── Создание игры ────────────────────────────────────────────────────────────
 
-export async function createGame(): Promise<Game> {
+export async function createGame(title = "", allThemes: Game["allThemes"] = []): Promise<Game> {
   const now = Date.now();
   const game: Game = {
     id: generateGameId(),
@@ -114,7 +114,8 @@ export async function createGame(): Promise<Game> {
     status: "LOBBY",
     currentRound: 1,
     teams: [],
-    allThemes: [],
+    title,
+    allThemes,
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
     settings: defaultSettings,
@@ -452,6 +453,7 @@ export function getPublicGameState(game: Game): PublicGameState {
 
   return {
     gameId: game.id,
+    title: game.title,
     status: game.status,
     currentRound: game.currentRound,
     roundsCount: game.settings.roundsCount,
