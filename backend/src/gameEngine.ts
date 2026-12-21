@@ -289,8 +289,8 @@ export async function markCorrect(game: Game, hostToken: string, attemptId: stri
     createdAt: Date.now(),
   });
 
-  game.currentQuestionState = undefined;
-  game.status = nextStatusAfterQuestion(game);
+  qs.outcome = "correct";
+  game.status = "ANSWER_RESULT";
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
   return ok();
@@ -314,10 +314,12 @@ export async function markWrong(game: Game, hostToken: string, attemptId: string
     if (q) { price = q.price; break; }
   }
 
+  // activeAttemptId проверил последнюю попытку. Время устного ответа не расходует лимит.
+  const attempt = qs.attempts[qs.attempts.length - 1];
+  const remainingMs = qs.buzzerDeadline === undefined ? 0 : qs.buzzerDeadline - attempt.buzzedAt;
   team.score -= price;
-
-  const attempt = qs.attempts.slice().reverse().find((a) => a.teamId === qs.answeringTeamId);
-  if (attempt && !attempt.result) { attempt.result = "WRONG"; attempt.scoreChange = -price; }
+  attempt.result = "WRONG";
+  attempt.scoreChange = -price;
 
   game.scoreEvents.push({
     id: randomBytes(8).toString("hex"),
@@ -335,18 +337,12 @@ export async function markWrong(game: Game, hostToken: string, attemptId: string
   const now = Date.now();
   const allExcluded = game.teams.every((t) => qs.excludedTeamIds.includes(t.id));
 
-  if (allExcluded) {
-    // Сжигаем вопрос — все команды ошиблись
-    for (const theme of game.allThemes) {
-      const q = theme.questions.find((q) => q.id === qs.questionId);
-      if (q) { q.status = "BURNED"; break; }
-    }
-    game.currentQuestionState = undefined;
-    game.status = nextStatusAfterQuestion(game);
+  if (allExcluded || remainingMs <= 0) {
+    await burnQuestion(game, allExcluded ? "missed" : "timeout");
+    return ok();
   } else {
-    // Открываем бузер для оставшихся команд, даём им свежие 30 секунд
     qs.buzzerStartedAt = now;
-    qs.buzzerDeadline = now + game.settings.questionTimeLimitSeconds * 1000;
+    qs.buzzerDeadline = now + remainingMs;
     game.status = "BUZZER_OPEN";
   }
 
@@ -386,14 +382,25 @@ export async function adjustScore(game: Game, hostToken: string, teamId: string,
   return ok();
 }
 
-export async function closeQuestion(game: Game, hostToken: string): Promise<Result> {
+export async function reviewQuestion(game: Game, hostToken: string, questionId: string,
+  action: "closeQuestion" | "showAnswer" | "finishQuestion"): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
-  if (!["BUZZER_OPEN", "PLAYER_ANSWERING"].includes(game.status)) {
-    return err("Нет открытого вопроса");
+  if (!questionId || game.currentQuestionState?.questionId !== questionId) return err("Вопрос изменился");
+  if (action === "closeQuestion" && game.status === "BUZZER_OPEN") {
+    await burnQuestion(game, "skip");
+    return ok();
   }
-  if (!game.currentQuestionState) return err("Нет активного вопроса");
-  await burnQuestion(game);
+  if (action === "showAnswer" && game.status === "ANSWER_RESULT") {
+    game.status = "ANSWER_REVEALED";
+  } else if (action === "finishQuestion" && game.status === "ANSWER_REVEALED") {
+    game.currentQuestionState = undefined;
+    game.status = nextStatusAfterQuestion(game);
+  } else {
+    return err("Действие недоступно на этом этапе");
+  }
+  game.updatedAt = Date.now();
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -408,15 +415,15 @@ export async function nextRound(game: Game, hostToken: string): Promise<Result> 
   return ok();
 }
 
-export async function burnQuestion(game: Game): Promise<void> {
+export async function burnQuestion(game: Game, outcome: "missed" | "timeout" | "skip" = "timeout"): Promise<void> {
   if (!game.currentQuestionState) return;
   const { questionId } = game.currentQuestionState;
   for (const theme of game.allThemes) {
     const q = theme.questions.find((q) => q.id === questionId);
     if (q) { q.status = "BURNED"; break; }
   }
-  game.currentQuestionState = undefined;
-  game.status = nextStatusAfterQuestion(game);
+  game.currentQuestionState.outcome = outcome;
+  game.status = "ANSWER_RESULT";
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
 }
@@ -447,6 +454,7 @@ export function getPublicGameState(game: Game): PublicGameState {
     gameId: game.id,
     status: game.status,
     currentRound: game.currentRound,
+    roundsCount: game.settings.roundsCount,
     teams: game.teams.map((t) => ({
       id: t.id,
       name: t.name,
@@ -475,7 +483,10 @@ function buildCurrentQuestion(game: Game) {
     media: question.media,
     answeringTeamId: qs.answeringTeamId,
     excludedTeamIds: qs.excludedTeamIds,
-    deadline: qs.buzzerDeadline,
+    outcome: qs.outcome,
+    answer: game.status === "ANSWER_REVEALED" ? question.answer : undefined,
+    deadline: qs.outcome ? undefined : qs.buzzerDeadline,
+    questionTimeLimitSeconds: game.settings.questionTimeLimitSeconds,
     buzzerStartedAt: qs.buzzerStartedAt,
     buzzedAt: qs.answeringTeamId ? qs.attempts[qs.attempts.length - 1]?.buzzedAt : undefined,
   };
@@ -483,6 +494,8 @@ function buildCurrentQuestion(game: Game) {
 
 export function getHostGameState(game: Game): PublicGameState {
   const state = getPublicGameState(game);
+  state.recentAnswers = game.scoreEvents.filter(e => e.reason !== "MANUAL_ADJUSTMENT")
+    .sort((a,b) => b.createdAt - a.createdAt).slice(0, 3).map(({teamId, delta}) => ({teamId, delta}));
   const q = state.currentQuestion;
   if (q) {
     q.answer = game.allThemes.find(t => t.id === q.themeId)?.questions.find(item => item.id === q.id)?.answer;

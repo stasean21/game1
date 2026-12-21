@@ -25,6 +25,8 @@ const icons = {
 };
 
 const states = {
+  closed: ["Вопрос завершён", "lock", "gray"],
+  revealed: ["Ответ на табло", "check", "gray"],
   waiting: ["Ожидание", "wait", "gray"],
   ready: ["Ответить", "tap", "blue"],
   sending: ["Отправка", "wait", "gray"],
@@ -47,6 +49,8 @@ function getButton(game: PublicGameState, teamId: string, connection: Connection
   if (game.status === "ROUND_BREAK") return "break";
   const q = game.currentQuestion;
   if (!q) return "waiting";
+  if (game.status === "ANSWER_RESULT") return "closed";
+  if (game.status === "ANSWER_REVEALED") return "revealed";
   if (game.status === "PLAYER_ANSWERING") return q.answeringTeamId === teamId ? "mine" : "locked";
   if (game.status !== "BUZZER_OPEN") return "waiting";
   if (q.excludedTeamIds.includes(teamId)) return "excluded";
@@ -67,7 +71,7 @@ function PlayerView({ game, team, connection, sending, onBuzz }: {
   // Во время устного ответа показываем остаток на момент принятия сигнала.
   const seconds = !deadline ? null : game.status === "BUZZER_OPEN" ? remaining
     : q?.buzzedAt ? Math.max(0, Math.ceil((deadline - q.buzzedAt) / 1000)) : null;
-  const duration = deadline && q?.buzzerStartedAt ? (deadline - q.buzzerStartedAt) / 1000 : 30;
+  const duration = q?.questionTimeLimitSeconds ?? 30;
   const progress = seconds && duration > 0 ? Math.min(1, seconds / duration) : 0;
   const urgent = seconds !== null && seconds <= 5 && game.status === "BUZZER_OPEN";
   const button = getButton(game, team.id, connection, sending, seconds);

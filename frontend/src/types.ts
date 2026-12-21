@@ -6,7 +6,7 @@ export type GameStatus =
   | "BUZZER_OPEN"
   | "PLAYER_ANSWERING"
   | "ANSWER_RESULT"
-  | "QUESTION_CLOSED"
+  | "ANSWER_REVEALED"
   | "ROUND_BREAK"
   | "GAME_OVER";
 
@@ -33,7 +33,10 @@ export type PublicGameState = {
     title: string;
     questions: { id: string; price: number; status: QuestionStatus }[];
   }[];
+  roundsCount: number;
+  recentAnswers?: { teamId: string; delta: number }[];
   currentQuestion?: {
+    outcome?: "correct" | "missed" | "timeout" | "skip";
     id: string;
     themeId: string;
     themeTitle: string;
@@ -45,6 +48,7 @@ export type PublicGameState = {
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;
+    questionTimeLimitSeconds?: number;
     buzzerStartedAt?: number;
     buzzedAt?: number;
   };

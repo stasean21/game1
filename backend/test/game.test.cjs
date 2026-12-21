@@ -177,7 +177,8 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   }
   let attemptId;
   function checkPublic(snapshot) {
-    assert.ok(!("answer" in (snapshot.currentQuestion ?? {})));
+    if (snapshot.status === "ANSWER_REVEALED") assert.ok(snapshot.currentQuestion.answer);
+    else assert.ok(!("answer" in (snapshot.currentQuestion ?? {})));
     assert.ok(!("attemptId" in (snapshot.currentQuestion ?? {})));
   }
   async function act(event, expected, data = {}, player, repeat = false) {
@@ -236,14 +237,14 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     checkPublic(publicState);
     if (before.status === "PLAYER_ANSWERING") assert.equal(restored.currentQuestion.attemptId, attemptId);
     for (const snapshot of [restored, publicState]) {
-      assert.equal(snapshot.status, expire ? "ROUND_BOARD" : before.status);
+      assert.equal(snapshot.status, expire ? "ANSWER_RESULT" : before.status);
       assert.equal(snapshot.currentRound, before.currentRound);
       assert.deepEqual(scores(snapshot), scores(before));
       assert.ok(snapshot.teams.every((team) => !team.connected));
       if (expire) {
         const questions = snapshot.currentRoundThemes.flatMap((theme) => theme.questions);
         assert.equal(questions.find((q) => q.id === before.currentQuestion.id)?.status, "BURNED");
-        assert.ok(!snapshot.currentQuestion);
+        assert.equal(snapshot.currentQuestion.outcome, "timeout");
       } else {
         for (const key of ["id", "deadline", "buzzerStartedAt", "buzzedAt", "answeringTeamId", "excludedTeamIds"]) {
           assert.deepEqual(snapshot.currentQuestion?.[key], before.currentQuestion?.[key], key);
@@ -327,22 +328,29 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
         const row = await db.game.findUniqueOrThrow({ where: { id: gameId } });
         const attempts = JSON.parse(row.currentQuestionStateJson).attempts;
         assert.deepEqual(attempts.map(a => a.teamId), [winner]);
+        attemptId = attempts[0].id;
+        await rejectedCommand("closeQuestion", {questionId:q.id}, "REVIEW_FAILED");
+        await act("markWrong", "BUZZER_OPEN");
+        await act("buzz", "PLAYER_ANSWERING", {}, players.find(p => p.teamId === loser));
+        const missed = await act("markWrong", "ANSWER_RESULT");
+        assert.equal(missed.currentQuestion.outcome, "missed");
+        for (const {teamId} of players) await act("adjustScore", "ANSWER_RESULT", {teamId, delta:q.price});
       }
       if (round === 2 && index === 0) await restart(opened);
       if (round === 2 && index === 1) {
         await restart(opened, { expire: true });
-        continue;
-      }
-      if (last) {
-        const expired = await state(display);
-        assert.equal(expired.status, "GAME_OVER");
+      } else if (round === 1 && index === 1) {
+        // Both teams have already answered.
+      } else if (last) {
+        const [expired] = await Promise.all([display, host, ...players.map(p => p.socket)].map(state));
+        assert.equal(expired.status, "ANSWER_RESULT");
         assert.equal(expired.currentRoundThemes.at(-1).questions.at(-1).status, "BURNED");
       } else if (round === 3 && index === 2) {
         // Команды меняются ролями на вопросе за 300 очков.
         await act("buzz", "PLAYER_ANSWERING", {}, players[1]);
         await act("markWrong", "BUZZER_OPEN");
         await act("buzz", "PLAYER_ANSWERING", {}, players[0]);
-        const tie = await act("markCorrect", next);
+        const tie = await act("markCorrect", "ANSWER_RESULT");
         assert.deepEqual(
           tie.teams.map((t) => t.score),
           [0, 0],
@@ -352,6 +360,9 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
         assert.equal(first.currentQuestion.answeringTeamId, players[0].teamId);
         const staleAttempt = attemptId;
         const retry = await act("markWrong", "BUZZER_OPEN", {}, null, true);
+        assert.equal(retry.currentQuestion.questionTimeLimitSeconds, 30);
+        assert.equal(retry.currentQuestion.deadline - retry.currentQuestion.buzzerStartedAt,
+          first.currentQuestion.deadline - first.currentQuestion.buzzedAt);
         assert.deepEqual(retry.currentQuestion.excludedTeamIds, [players[0].teamId]);
         const answering = await act("buzz", "PLAYER_ANSWERING", {}, players[1]);
         if (round === 2) {
@@ -365,16 +376,31 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
           host.emit("host:markCorrect", { ...credentials, ...invalid });
           assert.equal((await denied)[0].code, "MARK_FAILED");
         }
-        const result = await act("markCorrect", next, {}, null, true);
+        const result = await act("markCorrect", "ANSWER_RESULT", {}, null, true);
         assert.equal(result.teams.find((t) => t.id === players[0].teamId).score, -100 * round);
         assert.equal(result.teams.find((t) => t.id === players[1].teamId).score, 100 * round);
       } else {
-        await act("closeQuestion", next);
+        const skipped = await act("closeQuestion", "ANSWER_RESULT", {questionId:q.id});
+        assert.equal(skipped.currentQuestion.outcome, "skip");
       }
+      const ref = {questionId:q.id};
+      if (index === 0) {
+        await rejectedCommand("finishQuestion", ref, "REVIEW_FAILED");
+        await rejectedCommand("showAnswer", {questionId:"wrong"}, "REVIEW_FAILED");
+        await rejectedCommand("showAnswer", {...ref,hostToken:foreign.hostToken}, "REVIEW_FAILED");
+      }
+      const revealed = await act("showAnswer", "ANSWER_REVEALED", ref);
+      assert.equal(revealed.currentQuestion.answer, q.answer);
+      if (round === 1 && index === 0) {
+        await restart(revealed);
+        await rejectedCommand("showAnswer", ref, "REVIEW_FAILED");
+      }
+      const continued = await act("finishQuestion", next, ref);
+      assert.equal(continued.currentQuestion, undefined);
     }
     if (round < 3) selection = await act("nextRound", "THEME_SELECTION");
   }
-  assert.equal(await db.scoreEvent.count(), 8);
+  assert.equal(await db.scoreEvent.count(), 12);
   assert.equal((await request("/api/games"))[0].isFinished, true);
   await stop(server);
   server = await start(dir, url);
@@ -388,7 +414,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     [0, 0],
   );
   assert.equal(saved.availableThemes.length, 5);
-  assert.equal(await db.scoreEvent.count(), 8);
+  assert.equal(await db.scoreEvent.count(), 12);
 });
 
 test("Восстановление запускает один таймер только для открытого вопроса с остатком времени", async (t) => {
@@ -436,7 +462,7 @@ test("Ошибка восстановления не открывает игро
 });
 
 const { validateEditorThemes, validateStart, validSelection } = require("../dist/gameValidation");
-const { defaultSettings, handleBuzz, joinTeam } = require("../dist/gameEngine");
+const { defaultSettings, handleBuzz, joinTeam, markWrong } = require("../dist/gameEngine");
 const { persistenceService } = require("../dist/services/PersistenceService");
 
 test("Редактор проверяет привязки, ID, текст, ответ, доступность и цены", () => {
@@ -500,4 +526,31 @@ test("Учитывается время получения сигнала сер
     assert.equal(copy.currentQuestionState.attempts[0].buzzedAt, at);
   }
   assert.equal(saved.mock.callCount(), 2);
+});
+
+test("Общий таймер вопроса исключает время ответа и сохраняет миллисекунды после каждой ошибки", async (t) => {
+  t.mock.method(persistenceService, "saveGame", async () => {});
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const game = {
+    hostToken: "host", status: "BUZZER_OPEN", settings: defaultSettings,
+    teams: ["a", "b", "c"].map(id => ({ id, joinToken: id, score: 0 })),
+    allThemes: [{ questions: [{ id: "q", price: 100 }] }], scoreEvents: [],
+    currentQuestionState: {
+      buzzerStartedAt: now, buzzerDeadline: now + 30000, attempts: [], excludedTeamIds: [], questionId: "q",
+    },
+  };
+  const qs = game.currentQuestionState;
+  for (const [id, elapsed, remaining] of [["a", 5000, 25000], ["b", 7321, 17679]]) {
+    now += elapsed;
+    assert.ok((await handleBuzz(game, id, id)).ok);
+    now += 60000;
+    assert.ok((await markWrong(game, "host", qs.attempts.at(-1).id)).ok);
+    assert.equal(game.status, "BUZZER_OPEN");
+    assert.equal(qs.buzzerStartedAt, now);
+    assert.equal(qs.buzzerDeadline, now + remaining);
+    assert.equal((await handleBuzz(game, id, id)).ok, false);
+  }
+  now += 17679;
+  assert.equal((await handleBuzz(game, "c", "c")).ok, false);
 });

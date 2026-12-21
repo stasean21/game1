@@ -191,16 +191,13 @@ type HostBurnQuestionPayload = {
 };
 ```
 
-### host:closeQuestion
+### host:closeQuestion, host:showAnswer и host:finishQuestion
 
-Закрыть вопрос без начисления очков.
+Все три команды требуют `{gameId, hostToken, questionId}`. Неверный этап, ключ или вопрос даёт `REVIEW_FAILED`.
 
-```ts
-type HostCloseQuestionPayload = {
-  gameId: string;
-  hostToken: string;
-};
-```
+- `closeQuestion` пропускает вопрос в BUZZER_OPEN. После пропуска, тайм-аута, всех ошибок или правильного ответа сервер переходит в ANSWER_RESULT. Поле outcome содержит skip, timeout, missed или correct.
+- `showAnswer` переводит ANSWER_RESULT в ANSWER_REVEALED. Только теперь публичное состояние содержит currentQuestion.answer.
+- `finishQuestion` после показа очищает активный вопрос и переводит игру в ROUND_BOARD, ROUND_BREAK или GAME_OVER.
 
 ### host:adjustScore
 

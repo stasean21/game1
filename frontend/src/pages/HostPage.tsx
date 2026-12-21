@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { socket } from "../socket";
 import type { PublicGameState } from "../types";
-import { GameBoard } from "../components/GameBoard";
+import { LiveGame } from "./LiveGame";
 import { useCountdown } from "../hooks/useCountdown";
 
 // ── Тип ответа GET /api/games ────────────────────────────────────────────────
@@ -44,6 +44,8 @@ function statusLabel(status: string): string {
     QUESTION_OPENED: "Вопрос открыт",
     BUZZER_OPEN: "Бузер активен",
     PLAYER_ANSWERING: "Идёт ответ",
+    ANSWER_RESULT: "Разбор вопроса",
+    ANSWER_REVEALED: "Показ ответа",
     ROUND_BREAK: "Перерыв",
     GAME_OVER: "Завершена",
   };
@@ -529,10 +531,10 @@ export function HostPage() {
     socket.emit("host:playMedia", { gameId, hostToken: hostTokenRef.current });
   }
 
-  function handleCloseQuestion() {
+  function review(action: "closeQuestion" | "showAnswer" | "finishQuestion") {
     if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
-    socket.emit("host:closeQuestion", { gameId, hostToken: hostTokenRef.current });
+    socket.emit("host:" + action, { gameId, hostToken: hostTokenRef.current, questionId: gameState?.currentQuestion?.id });
   }
 
   function handleNextRound() {
@@ -594,7 +596,7 @@ export function HostPage() {
         <div style={s.container}>
           <h1 style={s.logo}>СВОЯ ИГРА</h1>
           <p style={s.subtitle}>Панель ведущего</p>
-          <Link to="/roadmap" style={{ color: "#a5b4fc", fontSize: "0.9rem" }}>Дорожная карта</Link>
+          <Link to="/roadmap" style={{ color: "#076bed", fontSize: "0.9rem" }}>Дорожная карта</Link>
           {error && <p style={s.error}>{error}</p>}
 
           <div style={s.card}>
@@ -610,7 +612,7 @@ export function HostPage() {
                         background: g.isFinished
                           ? "rgba(82,82,91,0.3)"
                           : "rgba(99,102,241,0.15)",
-                        color: g.isFinished ? "#52525B" : "#6366F1",
+                        color: g.isFinished ? "#52525B" : "#076bed",
                         border: `1px solid ${g.isFinished ? "rgba(82,82,91,0.4)" : "rgba(99,102,241,0.4)"}`,
                       }}>
                         {statusLabel(g.status)}
@@ -659,13 +661,13 @@ export function HostPage() {
       <div style={s.container}>
         <h1 style={s.logo}>СВОЯ ИГРА</h1>
         <p style={s.subtitle}>Панель ведущего</p>
-        <Link to="/roadmap" style={{ color: "#a5b4fc", fontSize: "0.9rem" }}>Дорожная карта</Link>
+        <Link to="/roadmap" style={{ color: "#076bed", fontSize: "0.9rem" }}>Дорожная карта</Link>
         {error && <p style={s.error}>{error}</p>}
         <button style={s.btnPrimary} onClick={handleCreateGame} disabled={creating}>
           {creating ? "Создаём игру…" : "Создать игру"}
         </button>
         <p style={s.socketStatus}>
-          <span style={{ color: connected ? "#10B981" : "#ef4444" }}>●</span>{" "}
+          <span style={{ color: connected ? "#10814d" : "#ef4444" }}>●</span>{" "}
           {connected ? "Подключено" : "Нет связи"}
         </p>
       </div>
@@ -681,12 +683,91 @@ export function HostPage() {
     );
   }
 
+  if (gameState.status !== "LOBBY") {
+    return (
+      <LiveGame g={gameState} connected={connected} error={error} seconds={timeLeft}
+        display={openDisplay} open={handleOpenQuestion} adjust={handleAdjustScore}
+        correct={handleMarkCorrect} wrong={handleMarkWrong} review={review}
+        toggle={handleToggleTheme} selected={localSelectedIds} start={handleStartRound}
+        next={handleNextRound} again={handleNewGame} play={handlePlayMedia}>
+      {/* MEDIA UPLOAD — при открытом вопросе */}
+      {(gameState.status === "BUZZER_OPEN" || gameState.status === "PLAYER_ANSWERING") &&
+        gameState.currentQuestion && (
+        <details><summary>Медиафайл вопроса</summary>
+
+          {/* Кнопка выбора файла (label + hidden input) */}
+          <label style={{
+            ...s.btnSmPrimary,
+            display: "inline-block",
+            cursor: uploading ? "wait" : "pointer",
+            opacity: uploading ? 0.6 : 1,
+          }}>
+            {uploading ? "Загрузка…" : "Выбрать файл"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"
+              onChange={handleUploadFile}
+              disabled={uploading}
+              style={{ display: "none" }}
+            />
+          </label>
+
+          <p style={{ ...s.dimmed, fontSize: "0.75rem", marginTop: "6px" }}>
+            Изображение (jpg/png/webp, до 10 МБ) · Аудио (mp3/wav, до 20 МБ) · Видео (mp4, до 100 МБ)
+          </p>
+
+          {/* Ошибка */}
+          {uploadError && (
+            <p style={{ color: "#c72f3c", fontSize: "0.8rem", margin: "8px 0 0" }}>
+              {uploadError}
+            </p>
+          )}
+
+          {/* Предпросмотр + кнопка прикрепить */}
+          {uploadedMedia && (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "12px" }}>
+              {uploadedMedia.mediaType === "image" && (
+                <img
+                  src={uploadedMedia.mediaUrl}
+                  alt="preview"
+                  style={{
+                    maxWidth: "120px",
+                    maxHeight: "80px",
+                    borderRadius: "6px",
+                    objectFit: "cover",
+                    border: "1px solid rgba(24,43,72,0.1)",
+                  }}
+                />
+              )}
+              {uploadedMedia.mediaType === "audio" && (
+                <div style={s.mediaIcon}>🎵</div>
+              )}
+              {uploadedMedia.mediaType === "video" && (
+                <div style={s.mediaIcon}>🎬</div>
+              )}
+              <div>
+                <p style={{ color: "#10814d", fontSize: "0.78rem", margin: "0 0 6px" }}>
+                  Загружено · {uploadedMedia.mediaType}
+                </p>
+                <button style={s.btnSmPrimary} onClick={handleAttachMedia}>
+                  Прикрепить к вопросу
+                </button>
+              </div>
+            </div>
+          )}
+        </details>
+      )}
+
+      </LiveGame>
+    );
+  }
+
   return (
     <div style={s.container}>
       <div style={s.header}>
         <h2 style={s.logo}>Ведущий</h2>
         <span style={s.badge}>{gameState.gameId}</span>
-        <span style={{ fontSize: "0.75rem", color: connected ? "#10B981" : "#ef4444" }}>
+        <span style={{ fontSize: "0.75rem", color: connected ? "#10814d" : "#ef4444" }}>
           {connected ? "●" : "○"}
         </span>
       </div>
@@ -712,7 +793,7 @@ export function HostPage() {
                     <div style={s.editorRoundHeader}>
                       <span style={s.editorRoundTitle}>Раунд {roundIdx + 1}</span>
                       <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        {full && <span style={{ color: "#10B981", fontSize: "0.72rem", fontWeight: 600 }}>✓ заполнен</span>}
+                        {full && <span style={{ color: "#10814d", fontSize: "0.72rem", fontWeight: 600 }}>✓ заполнен</span>}
                         <span style={s.dimmed}>{themes.length}/{maxThemes} тем</span>
                         <button
                           style={s.btnCollapse}
@@ -806,7 +887,7 @@ export function HostPage() {
                                   )}
 
                                   {editorMediaErrors[q.id] && (
-                                    <span style={{ color: "#f87171", fontSize: "0.72rem" }}>{editorMediaErrors[q.id]}</span>
+                                    <span style={{ color: "#c72f3c", fontSize: "0.72rem" }}>{editorMediaErrors[q.id]}</span>
                                   )}
                                 </div>
                               </div>
@@ -836,8 +917,8 @@ export function HostPage() {
               >
                 {editorSaving ? "Сохранение…" : "Сохранить игру"}
               </button>
-              {editorSavedOk && editorRounds.flat().length > 0 && !editorSaving && <span style={{ color: "#10B981", fontSize: "0.8rem" }}>✓ Сохранено</span>}
-              {editorSaveError && <span style={{ color: "#f87171", fontSize: "0.8rem" }}>{editorSaveError}</span>}
+              {editorSavedOk && editorRounds.flat().length > 0 && !editorSaving && <span style={{ color: "#10814d", fontSize: "0.8rem" }}>✓ Сохранено</span>}
+              {editorSaveError && <span style={{ color: "#c72f3c", fontSize: "0.8rem" }}>{editorSaveError}</span>}
             </div>
           </div>
 
@@ -850,9 +931,9 @@ export function HostPage() {
               <ul style={s.teamList}>
                 {gameState.teams.map((t) => (
                   <li key={t.id} style={s.teamItem}>
-                    <span style={{ color: "#E4E4E7" }}>{t.name}</span>
+                    <span style={{ color: "#16181d" }}>{t.name}</span>
                     <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ color: t.connected ? "#10B981" : "#52525B", fontSize: "0.85rem" }}>
+                      <span style={{ color: t.connected ? "#10814d" : "#52525B", fontSize: "0.85rem" }}>
                         {t.connected ? "● онлайн" : "○ офлайн"}
                       </span>
                       <button style={s.btnRemove} onClick={() => handleRemoveTeam(t.id)} title="Удалить команду">×</button>
@@ -871,7 +952,7 @@ export function HostPage() {
               return (
                 <>
                   {validErr && (
-                    <p style={{ color: "#f87171", fontSize: "0.8rem", textAlign: "center", margin: 0 }}>
+                    <p style={{ color: "#c72f3c", fontSize: "0.8rem", textAlign: "center", margin: 0 }}>
                       {validErr}
                     </p>
                   )}
@@ -899,275 +980,6 @@ export function HostPage() {
         </>
       )}
 
-      {/* THEME_SELECTION */}
-      {gameState.status === "THEME_SELECTION" && (
-        <>
-          <div style={s.card}>
-            <p style={s.label}>Раунд {gameState.currentRound} — выберите 5 тем</p>
-            <p style={{ ...s.dimmed, marginBottom: "12px" }}>
-              Выбрано:{" "}
-              <strong style={{ color: localSelectedIds.length === 5 ? "#10B981" : "#6366F1" }}>
-                {localSelectedIds.length}
-              </strong>{" "}
-              из 5
-            </p>
-            <div style={s.themeGrid}>
-              {gameState.availableThemes.map((t) => {
-                const selected = localSelectedIds.includes(t.id);
-                const disabled = !selected && localSelectedIds.length >= 5;
-                return (
-                  <button
-                    key={t.id}
-                    style={{
-                      ...s.themeBtn,
-                      background: selected
-                        ? "rgba(99,102,241,0.2)"
-                        : "rgba(255,255,255,0.04)",
-                      border: selected
-                        ? "1px solid rgba(99,102,241,0.5)"
-                        : "1px solid rgba(255,255,255,0.08)",
-                      color: selected ? "#E4E4E7" : disabled ? "#3F3F46" : "#A1A1AA",
-                      cursor: disabled ? "not-allowed" : "pointer",
-                    }}
-                    onClick={() => !disabled && handleToggleTheme(t.id)}
-                  >
-                    {selected && <span style={{ marginRight: "4px", color: "#6366F1" }}>✓</span>}
-                    {t.title}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <button
-            style={{
-              ...s.btnPrimary,
-              opacity: localSelectedIds.length !== 5 ? 0.35 : 1,
-              cursor: localSelectedIds.length !== 5 ? "not-allowed" : "pointer",
-            }}
-            disabled={localSelectedIds.length !== 5}
-            onClick={handleStartRound}
-          >
-            Начать раунд →
-          </button>
-        </>
-      )}
-
-      {/* ROUND_BOARD */}
-      {gameState.status === "ROUND_BOARD" && (
-        <GameBoard
-          themes={gameState.currentRoundThemes}
-          teams={gameState.teams}
-          currentRound={gameState.currentRound}
-          onQuestionClick={handleOpenQuestion}
-        />
-      )}
-
-      {/* BUZZER_OPEN */}
-      {gameState.status === "BUZZER_OPEN" && gameState.currentQuestion && (
-        <div style={s.card}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <p style={s.label}>
-              {gameState.currentQuestion.themeTitle} · {gameState.currentQuestion.price} очков
-            </p>
-            <span style={{
-              fontSize: "1.8rem",
-              fontWeight: "900",
-              color: timeLeft <= 5 ? "#ef4444" : timeLeft <= 10 ? "#f59e0b" : "#6366F1",
-              minWidth: "2.5rem",
-              textAlign: "right",
-            }}>
-              {timeLeft}
-            </span>
-          </div>
-          <p style={{ color: "#E4E4E7", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
-            {gameState.currentQuestion.text}
-          </p>
-          {gameState.currentQuestion.media?.type === "audio" && (
-            <button style={{ ...s.btnSmPrimary, marginTop: "12px" }} onClick={handlePlayMedia}>
-              ▶ Воспроизвести
-            </button>
-          )}
-          <p style={{ ...s.dimmed, marginTop: "12px" }}>Ждём нажатия игроков…</p>
-          <button style={{ ...s.btnLink, marginTop: "8px" }} onClick={handleCloseQuestion}>
-            Пропустить вопрос
-          </button>
-        </div>
-      )}
-
-      {/* PLAYER_ANSWERING */}
-      {gameState.status === "PLAYER_ANSWERING" && gameState.currentQuestion && (() => {
-        const q = gameState.currentQuestion!;
-        const team = gameState.teams.find((t) => t.id === q.answeringTeamId);
-        return (
-          <div style={s.card}>
-            <p style={s.label}>{q.themeTitle} · {q.price} очков</p>
-            <p style={{ color: "#E4E4E7", fontSize: "1rem", margin: "8px 0 0", lineHeight: 1.5 }}>
-              {q.text}
-            </p>
-            <p style={{ color: "#10B981", fontSize: "0.85rem", margin: "6px 0 12px" }}>
-              Ответ: <strong>{q.answer}</strong>
-            </p>
-            {q.media?.type === "audio" && (
-              <button style={{ ...s.btnSmPrimary, marginBottom: "12px" }} onClick={handlePlayMedia}>
-                ▶ Воспроизвести
-              </button>
-            )}
-            <p style={{ color: "#6366F1", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 16px" }}>
-              Отвечает: {team?.name ?? "…"}
-            </p>
-            <div style={s.actions}>
-              <button style={s.btnCorrect} onClick={handleMarkCorrect}>✓ Правильно</button>
-              <button style={s.btnDanger} onClick={handleMarkWrong}>✗ Неправильно</button>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* MEDIA UPLOAD — при открытом вопросе */}
-      {(gameState.status === "BUZZER_OPEN" || gameState.status === "PLAYER_ANSWERING") &&
-        gameState.currentQuestion && (
-        <div style={s.card}>
-          <p style={s.label}>Медиа вопрос</p>
-
-          {/* Кнопка выбора файла (label + hidden input) */}
-          <label style={{
-            ...s.btnSmPrimary,
-            display: "inline-block",
-            cursor: uploading ? "wait" : "pointer",
-            opacity: uploading ? 0.6 : 1,
-          }}>
-            {uploading ? "Загрузка…" : "Выбрать файл"}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"
-              onChange={handleUploadFile}
-              disabled={uploading}
-              style={{ display: "none" }}
-            />
-          </label>
-
-          <p style={{ ...s.dimmed, fontSize: "0.75rem", marginTop: "6px" }}>
-            Изображение (jpg/png/webp, до 10 МБ) · Аудио (mp3/wav, до 20 МБ) · Видео (mp4, до 100 МБ)
-          </p>
-
-          {/* Ошибка */}
-          {uploadError && (
-            <p style={{ color: "#f87171", fontSize: "0.8rem", margin: "8px 0 0" }}>
-              {uploadError}
-            </p>
-          )}
-
-          {/* Предпросмотр + кнопка прикрепить */}
-          {uploadedMedia && (
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "12px" }}>
-              {uploadedMedia.mediaType === "image" && (
-                <img
-                  src={uploadedMedia.mediaUrl}
-                  alt="preview"
-                  style={{
-                    maxWidth: "120px",
-                    maxHeight: "80px",
-                    borderRadius: "6px",
-                    objectFit: "cover",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                  }}
-                />
-              )}
-              {uploadedMedia.mediaType === "audio" && (
-                <div style={s.mediaIcon}>🎵</div>
-              )}
-              {uploadedMedia.mediaType === "video" && (
-                <div style={s.mediaIcon}>🎬</div>
-              )}
-              <div>
-                <p style={{ color: "#10B981", fontSize: "0.78rem", margin: "0 0 6px" }}>
-                  Загружено · {uploadedMedia.mediaType}
-                </p>
-                <button style={s.btnSmPrimary} onClick={handleAttachMedia}>
-                  Прикрепить к вопросу
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ROUND_BREAK */}
-      {gameState.status === "ROUND_BREAK" && (
-        <div style={s.card}>
-          <p style={s.label}>Раунд {gameState.currentRound} завершён</p>
-          <p style={{ color: "#E4E4E7", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 12px" }}>
-            Итоги раунда
-          </p>
-          <ul style={s.teamList}>
-            {[...gameState.teams]
-              .sort((a, b) => b.score - a.score)
-              .map((t, i) => (
-                <li key={t.id} style={s.teamItem}>
-                  <span style={{ color: i === 0 ? "#6366F1" : "#A1A1AA" }}>
-                    {i + 1}. {t.name}
-                  </span>
-                  <span style={{ color: "#6366F1", fontWeight: "700" }}>{t.score}</span>
-                </li>
-              ))}
-          </ul>
-          {gameState.currentRound < 3 && (
-            <button style={{ ...s.btnPrimary, marginTop: "16px" }} onClick={handleNextRound}>
-              Раунд {gameState.currentRound + 1} — Выбор тем →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* GAME_OVER */}
-      {gameState.status === "GAME_OVER" && (() => {
-        const sorted = [...gameState.teams].sort((a, b) => b.score - a.score);
-        const maxScore = sorted[0]?.score ?? 0;
-        return (
-          <div style={s.card}>
-            <p style={s.label}>Игра завершена</p>
-            <p style={{ color: "#6366F1", fontWeight: "700", fontSize: "1.1rem", margin: "0 0 12px" }}>
-              Победитель{sorted.filter((t) => t.score === maxScore).length > 1 ? "и" : ""}:{" "}
-              {sorted.filter((t) => t.score === maxScore).map((t) => t.name).join(", ")}
-            </p>
-            <ul style={s.teamList}>
-              {sorted.map((t, i) => (
-                <li key={t.id} style={s.teamItem}>
-                  <span style={{ color: t.score === maxScore ? "#E4E4E7" : "#A1A1AA" }}>
-                    {i + 1}. {t.name}
-                  </span>
-                  <span style={{ color: "#6366F1", fontWeight: "700" }}>{t.score}</span>
-                </li>
-              ))}
-            </ul>
-            <button style={{ ...s.btnLink, marginTop: "16px" }} onClick={handleNewGame}>
-              Новая игра
-            </button>
-          </div>
-        );
-      })()}
-
-      {/* Корректировка очков */}
-      {["ROUND_BOARD", "ROUND_BREAK", "GAME_OVER"].includes(gameState.status) && gameState.teams.length > 0 && (
-        <div style={{ ...s.card, maxWidth: "520px" }}>
-          <p style={s.label}>Корректировка очков</p>
-          {gameState.teams.map((t) => (
-            <div key={t.id} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-              <span style={{ flex: 1, color: "#A1A1AA", fontSize: "0.95rem" }}>{t.name}</span>
-              <span style={{ color: "#6366F1", fontWeight: "700", minWidth: "3.5rem", textAlign: "right" }}>
-                {t.score}
-              </span>
-              <button style={s.btnAdjust} onClick={() => handleAdjustScore(t.id, -100)}>−100</button>
-              <button style={s.btnAdjust} onClick={() => handleAdjustScore(t.id, +100)}>+100</button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {!["LOBBY", "THEME_SELECTION", "ROUND_BOARD", "QUESTION_OPENED",
-          "BUZZER_OPEN", "PLAYER_ANSWERING", "ROUND_BREAK", "GAME_OVER"].includes(gameState.status) && (
-        <p style={s.dimmed}>Статус: {gameState.status}</p>
-      )}
     </div>
   );
 }
@@ -1175,8 +987,10 @@ export function HostPage() {
 const s: Record<string, React.CSSProperties> = {
   container: {
     minHeight: "100vh",
-    background: "#09090B",
-    color: "#E4E4E7",
+    boxSizing: "border-box",
+    colorScheme: "light",
+    background: "#f4f5f8",
+    color: "#16181d",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -1195,12 +1009,12 @@ const s: Record<string, React.CSSProperties> = {
   logo: {
     fontSize: "1.8rem",
     fontWeight: "900",
-    color: "#E4E4E7",
+    color: "#16181d",
     margin: 0,
     letterSpacing: "0.05em",
   },
   subtitle: {
-    color: "#A1A1AA",
+    color: "#596478",
     margin: 0,
     fontSize: "0.95rem",
   },
@@ -1210,22 +1024,22 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: "7px",
     padding: "4px 12px",
     fontSize: "1rem",
-    color: "#6366F1",
+    color: "#076bed",
     fontWeight: "700",
     letterSpacing: "0.1em",
   },
   card: {
-    background: "rgba(9,9,11,0.8)",
-    border: "1px solid rgba(255,255,255,0.08)",
+    background: "#fff",
+    border: "1px solid rgba(24,43,72,0.08)",
     borderRadius: "12px",
     padding: "18px",
     width: "100%",
     maxWidth: "520px",
     backdropFilter: "blur(12px)",
-    boxShadow: "rgba(0,0,0,0.5) 0px 25px 50px -12px, rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
+    boxShadow: "rgba(0,0,0,0.06) 0px 25px 50px -12px, rgba(24,43,72,0.1) 0px 1px 0px 0px inset",
   },
   label: {
-    color: "#A1A1AA",
+    color: "#596478",
     fontSize: "0.75rem",
     textTransform: "uppercase",
     letterSpacing: "0.08em",
@@ -1251,7 +1065,7 @@ const s: Record<string, React.CSSProperties> = {
     alignItems: "center",
     fontSize: "1rem",
     padding: "6px 0",
-    borderBottom: "1px solid rgba(255,255,255,0.04)",
+    borderBottom: "1px solid rgba(24,43,72,0.04)",
   },
   actions: {
     display: "flex",
@@ -1261,8 +1075,8 @@ const s: Record<string, React.CSSProperties> = {
     maxWidth: "520px",
   },
   btnPrimary: {
-    background: "#6366F1",
-    color: "#F4F4F5",
+    background: "#076bed",
+    color: "#fff",
     border: "none",
     borderRadius: "7px",
     padding: "14px",
@@ -1279,7 +1093,7 @@ const s: Record<string, React.CSSProperties> = {
     border: "none",
     borderRadius: "0px",
     padding: "0px",
-    color: "#A1A1AA",
+    color: "#596478",
     fontFamily: "'Inter', system-ui, sans-serif",
     fontSize: "14px",
     fontWeight: "400",
@@ -1296,7 +1110,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btnCorrect: {
     background: "rgba(16,185,129,0.12)",
-    color: "#10B981",
+    color: "#10814d",
     border: "1px solid rgba(16,185,129,0.4)",
     borderRadius: "7px",
     padding: "14px",
@@ -1308,7 +1122,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btnDanger: {
     background: "rgba(239,68,68,0.1)",
-    color: "#f87171",
+    color: "#c72f3c",
     border: "1px solid rgba(239,68,68,0.35)",
     borderRadius: "7px",
     padding: "14px",
@@ -1332,7 +1146,7 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: "'Inter', system-ui, sans-serif",
   },
   error: {
-    color: "#f87171",
+    color: "#c72f3c",
     background: "rgba(239,68,68,0.08)",
     border: "1px solid rgba(239,68,68,0.3)",
     borderRadius: "7px",
@@ -1350,7 +1164,7 @@ const s: Record<string, React.CSSProperties> = {
   btnRemove: {
     background: "transparent",
     color: "#52525B",
-    border: "1px solid rgba(255,255,255,0.08)",
+    border: "1px solid rgba(24,43,72,0.08)",
     borderRadius: "6px",
     padding: "2px 8px",
     fontSize: "1rem",
@@ -1359,9 +1173,9 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: "'Inter', system-ui, sans-serif",
   },
   btnAdjust: {
-    background: "rgba(255,255,255,0.04)",
-    color: "#A1A1AA",
-    border: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(24,43,72,0.04)",
+    color: "#596478",
+    border: "1px solid rgba(24,43,72,0.08)",
     borderRadius: "6px",
     padding: "4px 10px",
     fontSize: "0.85rem",
@@ -1388,7 +1202,7 @@ const s: Record<string, React.CSSProperties> = {
     justifyContent: "space-between",
     gap: "12px",
     padding: "12px 0",
-    borderBottom: "1px solid rgba(255,255,255,0.05)",
+    borderBottom: "1px solid rgba(24,43,72,0.05)",
   },
   gameInfo: {
     display: "flex",
@@ -1401,7 +1215,7 @@ const s: Record<string, React.CSSProperties> = {
     border: "1px solid rgba(99,102,241,0.3)",
     borderRadius: "6px",
     padding: "2px 10px",
-    color: "#6366F1",
+    color: "#076bed",
     fontWeight: "700",
     fontSize: "0.85rem",
     letterSpacing: "0.12em",
@@ -1430,8 +1244,8 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   btnSmPrimary: {
-    background: "#6366F1",
-    color: "#F4F4F5",
+    background: "#076bed",
+    color: "#fff",
     border: "none",
     borderRadius: "7px",
     padding: "6px 14px",
@@ -1443,7 +1257,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btnSmDanger: {
     background: "rgba(239,68,68,0.1)",
-    color: "#f87171",
+    color: "#c72f3c",
     border: "1px solid rgba(239,68,68,0.3)",
     borderRadius: "7px",
     padding: "6px 14px",
@@ -1456,7 +1270,7 @@ const s: Record<string, React.CSSProperties> = {
   editorRound: {
     marginBottom: "20px",
     paddingBottom: "16px",
-    borderBottom: "1px solid rgba(255,255,255,0.06)",
+    borderBottom: "1px solid rgba(24,43,72,0.06)",
   },
   editorRoundHeader: {
     display: "flex",
@@ -1465,15 +1279,15 @@ const s: Record<string, React.CSSProperties> = {
     marginBottom: "10px",
   },
   editorRoundTitle: {
-    color: "#6366F1",
+    color: "#076bed",
     fontWeight: "700",
     fontSize: "0.85rem",
     textTransform: "uppercase" as const,
     letterSpacing: "0.08em",
   },
   editorTheme: {
-    background: "rgba(255,255,255,0.025)",
-    border: "1px solid rgba(255,255,255,0.07)",
+    background: "rgba(24,43,72,0.025)",
+    border: "1px solid rgba(24,43,72,0.07)",
     borderRadius: "8px",
     padding: "10px",
     marginBottom: "8px",
@@ -1496,7 +1310,7 @@ const s: Record<string, React.CSSProperties> = {
     height: "28px",
     borderRadius: "4px",
     objectFit: "cover" as const,
-    border: "1px solid rgba(255,255,255,0.1)",
+    border: "1px solid rgba(24,43,72,0.1)",
   },
   editorMediaIconSm: {
     width: "28px",
@@ -1511,11 +1325,11 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   editorInput: {
-    background: "rgba(255,255,255,0.05)",
-    border: "1px solid rgba(255,255,255,0.1)",
+    background: "rgba(24,43,72,0.05)",
+    border: "1px solid rgba(24,43,72,0.1)",
     borderRadius: "6px",
     padding: "5px 9px",
-    color: "#E4E4E7",
+    color: "#16181d",
     fontSize: "0.82rem",
     fontFamily: "'Inter', system-ui, sans-serif",
     outline: "none",
@@ -1537,7 +1351,7 @@ const s: Record<string, React.CSSProperties> = {
     border: "1px dashed rgba(99,102,241,0.35)",
     borderRadius: "6px",
     padding: "3px 10px",
-    color: "#6366F1",
+    color: "#076bed",
     fontSize: "0.78rem",
     cursor: "pointer",
     fontFamily: "'Inter', system-ui, sans-serif",
@@ -1548,7 +1362,7 @@ const s: Record<string, React.CSSProperties> = {
     border: "1px dashed rgba(99,102,241,0.4)",
     borderRadius: "6px",
     padding: "6px 0",
-    color: "#6366F1",
+    color: "#076bed",
     fontSize: "0.85rem",
     fontWeight: "600",
     cursor: "pointer",

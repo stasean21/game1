@@ -19,7 +19,7 @@ import {
   burnQuestion,
   markCorrect,
   markWrong,
-  closeQuestion,
+  reviewQuestion,
   nextRound,
   removeTeam,
   adjustScore,
@@ -350,15 +350,16 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  onGame("host:closeQuestion", async (payload: { gameId: string; hostToken: string }) => {
-    const game = await store.getGame(payload.gameId);
-    if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = await closeQuestion(game, payload.hostToken);
-    if (!result.ok) { socket.emit("error", { code: "CLOSE_FAILED", message: result.error }); return; }
-    clearBuzzerTimer(game.id);
-    console.log(`[host] closed question in game ${game.id}, status → ${game.status}`);
-    broadcastGameState(game);
-  });
+  for (const action of ["closeQuestion", "showAnswer", "finishQuestion"] as const) {
+    onGame("host:" + action, async (payload: { gameId: string; hostToken: string; questionId: string }) => {
+      const game = await store.getGame(payload.gameId);
+      if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
+      const result = await reviewQuestion(game, payload.hostToken, payload.questionId, action);
+      if (!result.ok) { socket.emit("error", { code: "REVIEW_FAILED", message: result.error }); return; }
+      clearBuzzerTimer(game.id);
+      broadcastGameState(game);
+    });
+  }
 
   onGame("host:nextRound", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
