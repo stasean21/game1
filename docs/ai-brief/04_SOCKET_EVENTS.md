@@ -63,10 +63,11 @@ type HostJoinGamePayload = {
 
 ### host:startGame
 
-Перевести игру из `LOBBY` в `THEME_SELECTION`.
+Перевести игру из `LOBBY` в `THEME_SELECTION`. Проверяются хотя бы одна команда, редакция набора при её передаче и заполненность полей всех раундов.
 
 ```ts
 type HostStartGamePayload = {
+  revision?: string; // Из GET или PUT редактора
   gameId: string;
   hostToken: string;
 };
@@ -87,7 +88,7 @@ type HostSelectThemesPayload = {
 Правила:
 
 - Только в статусе `THEME_SELECTION`.
-- Должно быть ровно 5 тем.
+- При промежуточном выборе допустимо от 0 до 5 разных ID. Для старта раунда требуются все 5.
 - Темы не должны быть уже использованы в прошлых раундах.
 
 ### host:startRound
@@ -289,7 +290,7 @@ type PlayerBuzzPayload = {
 3. joinToken валиден.
 4. Статус игры BUZZER_OPEN.
 5. Есть текущий вопрос.
-6. Время не истекло.
+6. Время получения на сервере до постановки в очередь попадает в интервал [buzzerStartedAt, buzzerDeadline).
 7. Игрок не находится в excludedTeamIds.
 8. Нет уже зафиксированного answeringTeamId.
 ```

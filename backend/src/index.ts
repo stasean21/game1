@@ -24,6 +24,7 @@ import {
   removeTeam,
   adjustScore,
 } from "./gameEngine";
+import { editorRevision, validateEditorThemes } from "./gameValidation";
 import { inGameOrder } from "./gameQueue";
 import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
@@ -56,6 +57,17 @@ const io = new Server(httpServer, {
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", timestamp: Date.now() });
+});
+
+// Порт открывается только после восстановления. Проверка не возвращает данные игр.
+app.get("/ready", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    await prisma.game.count();
+    res.json({ status: "ready" });
+  } catch {
+    res.status(503).json({ status: "unavailable" });
+  }
 });
 
 // GET /api/games — список всех игр для экрана ведущего
@@ -150,32 +162,17 @@ app.patch("/api/games/:gameId/questions/:questionId/media", writeGame(async (req
 
 // ── Editor routes ─────────────────────────────────────────────────────────────
 
-function validateEditorThemes(themes: unknown): string | null {
-  if (!Array.isArray(themes) || themes.length === 0) return "Добавьте хотя бы одну тему";
-  for (const theme of themes as Record<string, unknown>[]) {
-    if (typeof theme.title !== "string" || !theme.title.trim())
-      return "У каждой темы должно быть название";
-    if (!Array.isArray(theme.questions) || theme.questions.length === 0)
-      return `Тема "${theme.title as string}" не содержит вопросов`;
-    for (const q of theme.questions as Record<string, unknown>[]) {
-      if (typeof q.text !== "string" || !q.text.trim())
-        return `В теме "${theme.title as string}" есть вопрос без текста`;
-      if (typeof q.answer !== "string" || !q.answer.trim())
-        return `В теме "${theme.title as string}" есть вопрос без ответа`;
-    }
-  }
-  return null;
-}
-
 app.get("/api/games/:gameId/editor", async (req, res) => {
   try {
     const game = await store.getGame(req.params.gameId);
     if (!game) return res.status(404).json({ error: "Игра не найдена" });
     return res.json({
       allThemes: game.allThemes,
+      revision: editorRevision(game.allThemes),
       settings: {
         roundsCount: game.settings.roundsCount,
         themesPerRound: game.settings.themesPerRound,
+        questionsPerTheme: game.settings.questionsPerTheme,
         roundPrices: game.settings.roundPrices,
       },
     });
@@ -191,13 +188,16 @@ app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
     if (!game) return res.status(404).json({ error: "Игра не найдена" });
     if (game.status !== "LOBBY")
       return res.status(400).json({ error: "Редактировать можно только в лобби" });
-    const { allThemes } = req.body as { allThemes: unknown };
+    const { allThemes, revision } = req.body ?? {};
+    if (revision !== undefined && revision !== editorRevision(game.allThemes)) {
+      return res.status(409).json({ error: "Набор изменён в другой вкладке. Обновите редактор." });
+    }
     const validationError = validateEditorThemes(allThemes);
     if (validationError) return res.status(400).json({ error: validationError });
     game.allThemes = allThemes as typeof game.allThemes;
     game.updatedAt = Date.now();
     await store.setGame(game);
-    return res.json({ ok: true });
+    return res.json({ ok: true, revision: editorRevision(game.allThemes) });
   } catch {
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -243,14 +243,16 @@ io.on("connection", (socket) => {
   console.log(`[socket] connected: ${socket.id}`);
 
   function onGame<P extends { gameId: string }, A extends unknown[]>(
-    event: string, handler: (payload: P, ...args: A) => Promise<void>
+    event: string, handler: (payload: P, receivedAt: number, ...args: A) => Promise<void>
   ) {
     socket.on(event, (payload: P, ...args: A) => {
       if (typeof payload?.gameId !== "string") {
         socket.emit("error", { code: "INVALID_GAME", message: "Не указан код игры" });
         return;
       }
-      inGameOrder(payload.gameId, () => handler(payload, ...args)).catch((error) => {
+      // Фиксируем время до ожидания очереди и чтения SQLite. Клиент его не задаёт.
+      const receivedAt = Date.now();
+      inGameOrder(payload.gameId, () => handler(payload, receivedAt, ...args)).catch((error) => {
         console.error("[game]", error);
         socket.emit("error", { code: "GAME_ERROR", message: "Не удалось выполнить действие" });
       });
@@ -280,10 +282,10 @@ io.on("connection", (socket) => {
     socket.emit("game:state", getHostGameState(game));
   });
 
-  onGame("host:startGame", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:startGame", async (payload: { gameId: string; hostToken: string; revision?: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = await startGame(game, payload.hostToken);
+    const result = await startGame(game, payload.hostToken, payload.revision);
     if (!result.ok) { socket.emit("error", { code: "START_FAILED", message: result.error }); return; }
     console.log(`[host] started game ${game.id}`);
     broadcastGameState(game);
@@ -408,6 +410,7 @@ io.on("connection", (socket) => {
     "player:join",
     async (
       payload: { gameId: string; teamName: string; existingTeamId?: string; joinToken?: string },
+      _receivedAt: number,
       callback: (res: { ok: boolean; teamId?: string; joinToken?: string; error?: string }) => void
     ) => {
       if (typeof callback !== "function") return;
@@ -440,10 +443,10 @@ io.on("connection", (socket) => {
 
   onGame(
     "player:buzz",
-    async (payload: { gameId: string; teamId: string; joinToken: string }) => {
+    async (payload: { gameId: string; teamId: string; joinToken: string }, receivedAt) => {
       const game = await store.getGame(payload.gameId);
       if (!game) return;
-      const result = await handleBuzz(game, payload.teamId, payload.joinToken);
+      const result = await handleBuzz(game, payload.teamId, payload.joinToken, receivedAt);
       if (!result.ok) {
         socket.emit("error", { code: "BUZZ_REJECTED", message: result.error });
         return;
@@ -480,14 +483,18 @@ const gameRecoveryService = new GameRecoveryService(
   burnQuestion
 );
 
-httpServer.listen(Number(PORT), () => {
-  const address = httpServer.address();
-  if (!address || typeof address === "string") throw new Error("Нет TCP-адреса сервера");
-  const ready = () => console.log(`[server] Backend running on http://localhost:${address.port}`);
-  gameRecoveryService.recoverGames()
-    .then(ready)
-    .catch((err) => {
-      console.error("[recovery] Error during game recovery:", err);
-      ready();
-    });
+async function startServer() {
+  await gameRecoveryService.recoverGames();
+  httpServer.listen(Number(PORT), () => {
+    const address = httpServer.address();
+    if (!address || typeof address === "string") throw new Error("Нет TCP-адреса сервера");
+    console.log(`[server] Backend running on http://localhost:${address.port}`);
+  });
+}
+
+startServer().catch(async (error) => {
+  console.error("[recovery] Не удалось восстановить игры", error);
+  for (const timer of questionTimers.values()) clearTimeout(timer);
+  process.exitCode = 1;
+  await prisma.$disconnect();
 });

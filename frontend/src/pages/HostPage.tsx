@@ -91,7 +91,10 @@ export function HostPage() {
   const [collapsedRounds, setCollapsedRounds] = useState<Record<number, boolean>>({});
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorSaveError, setEditorSaveError] = useState<string | null>(null);
-  const [editorSavedOk, setEditorSavedOk] = useState(false);
+  // Иммутабельный снимок позволяет заметить и правки во время сохранения.
+  const [savedEditor, setSavedEditor] = useState<{ rounds: EditorTheme[][]; revision: string }>();
+  const [requirements, setRequirements] = useState({ themesPerRound: 5, questionsPerTheme: 5 });
+  const editorSavedOk = savedEditor?.rounds === editorRounds;
   const [editorMediaUploadingId, setEditorMediaUploadingId] = useState<string | null>(null);
   const [editorMediaErrors, setEditorMediaErrors] = useState<Record<string, string>>({});
 
@@ -99,10 +102,28 @@ export function HostPage() {
   const hostTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
-    socket.connect();
-    socket.on("connect", () => setConnected(true));
-    socket.on("disconnect", () => setConnected(false));
+    function joinRoom() {
+      if (!gameId) {
+        setConnected(true);
+        return;
+      }
+      const token = localStorage.getItem(`hostToken_${gameId}`);
+      hostTokenRef.current = token;
+      if (!token) {
+        setError("hostToken не найден. Создайте новую игру.");
+        return;
+      }
+      socket.emit("host:joinGame", { gameId, hostToken: token });
+    }
+    socket.on("connect", joinRoom);
+    socket.on("disconnect", () => {
+      selectionInitialised.current = false;
+      setConnected(false);
+      setCreating(false);
+    });
     socket.on("game:state", (s: PublicGameState) => {
+      if (s.gameId !== gameId) return;
+      setConnected(true);
       setGameState(s);
       if (s.status === "THEME_SELECTION" && !selectionInitialised.current) {
         setLocalSelectedIds(s.currentRoundThemes.map((t) => t.id));
@@ -114,18 +135,11 @@ export function HostPage() {
     });
     socket.on("error", (e: { message: string }) => setError(e.message));
 
-    if (gameId) {
-      const token = localStorage.getItem(`hostToken_${gameId}`);
-      hostTokenRef.current = token;
-      if (token) {
-        socket.emit("host:joinGame", { gameId, hostToken: token });
-      } else {
-        setError("hostToken не найден. Создайте новую игру.");
-      }
-    }
+    if (socket.connected) joinRoom();
+    else socket.connect();
 
     return () => {
-      socket.off("connect");
+      socket.off("connect", joinRoom);
       socket.off("disconnect");
       socket.off("game:state");
       socket.off("error");
@@ -158,7 +172,7 @@ export function HostPage() {
         if (!r.ok) throw new Error("Нет доступа к редактору");
         return r.json();
       })
-      .then(({ allThemes, settings }) => {
+      .then(({ allThemes, settings, revision }) => {
         const rc: number = settings.roundsCount ?? 3;
         const tp: number = settings.themesPerRound ?? 5;
         const rp: Record<number, number[]> = settings.roundPrices ?? {};
@@ -179,6 +193,8 @@ export function HostPage() {
           });
         });
         setEditorRounds(rounds);
+        setSavedEditor({ rounds, revision });
+        setRequirements({ themesPerRound: tp, questionsPerTheme: settings.questionsPerTheme });
         setRoundPrices(rp);
         const collapsed: Record<number, boolean> = {};
         rounds.forEach((r, i) => { if (r.length >= tp) collapsed[i] = true; });
@@ -193,6 +209,7 @@ export function HostPage() {
   // ── Editor handlers ────────────────────────────────────────────────────────
 
   function validateEditor(): string | null {
+    if (!editorLoaded) return "Дождитесь загрузки набора";
     const all = editorRounds.flat();
     if (all.length === 0) return "Добавьте хотя бы одну тему";
     for (const theme of all) {
@@ -203,6 +220,15 @@ export function HostPage() {
         if (!q.answer.trim()) return `В теме «${theme.title}» есть вопрос без ответа`;
       }
     }
+    const { themesPerRound, questionsPerTheme } = requirements;
+    const missing = editorRounds.map((_, i) => {
+      const count = Math.min(themesPerRound, Math.max(0, (i + 1) * themesPerRound - all.length));
+      return count ? `раунд ${i + 1} — ${count}` : "";
+    }).filter(Boolean);
+    if (missing.length) return "Не хватает тем: " + missing.join(", ");
+    const incomplete = all.find(t => t.questions.length !== questionsPerTheme);
+    if (incomplete) return `В теме «${incomplete.title}» должно быть вопросов: ${questionsPerTheme}.`;
+    if (!editorSavedOk) return "Сохраните изменения перед стартом";
     return null;
   }
 
@@ -210,7 +236,6 @@ export function HostPage() {
     if (!gameId) return;
     setEditorSaving(true);
     setEditorSaveError(null);
-    setEditorSavedOk(false);
     try {
       const allThemes = editorRounds.flat().map((theme) => ({
         id: theme.id,
@@ -231,11 +256,11 @@ export function HostPage() {
       const res = await fetch(`/api/games/${gameId}/editor`, {
         method: "PUT",
         headers: { ...hostHeaders(gameId), "Content-Type": "application/json" },
-        body: JSON.stringify({ allThemes }),
+        body: JSON.stringify({ allThemes, revision: savedEditor?.revision }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Ошибка сохранения");
-      setEditorSavedOk(true);
+      setSavedEditor({ rounds: editorRounds, revision: data.revision });
     } catch (err) {
       setEditorSaveError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -258,14 +283,12 @@ export function HostPage() {
       }
       return next;
     });
-    setEditorSavedOk(false);
   }
 
   function handleRemoveTheme(roundIdx: number, themeIdx: number) {
     setEditorRounds((prev) =>
       prev.map((r, i) => (i === roundIdx ? r.filter((_, j) => j !== themeIdx) : r))
     );
-    setEditorSavedOk(false);
   }
 
   function handleThemeTitle(roundIdx: number, themeIdx: number, title: string) {
@@ -276,7 +299,6 @@ export function HostPage() {
           : r
       )
     );
-    setEditorSavedOk(false);
   }
 
   function handleAddQuestion(roundIdx: number, themeIdx: number) {
@@ -291,7 +313,6 @@ export function HostPage() {
           : r
       )
     );
-    setEditorSavedOk(false);
   }
 
   function handleRemoveQuestion(roundIdx: number, themeIdx: number, qIdx: number) {
@@ -304,7 +325,6 @@ export function HostPage() {
           : r
       )
     );
-    setEditorSavedOk(false);
   }
 
   function handleQuestionField(
@@ -330,7 +350,6 @@ export function HostPage() {
           : r
       )
     );
-    setEditorSavedOk(false);
   }
 
   function setEditorQuestionMedia(
@@ -355,7 +374,6 @@ export function HostPage() {
           : r
       )
     );
-    setEditorSavedOk(false);
   }
 
   async function handleEditorMediaUpload(
@@ -434,6 +452,7 @@ export function HostPage() {
   }
 
   function handleCreateGame() {
+    if (!socket.connected) return;
     setCreating(true);
     setError(null);
     socket.emit("host:createGame", {}, (res: { gameId: string; hostToken: string }) => {
@@ -444,13 +463,13 @@ export function HostPage() {
   }
 
   function handleStartGame() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
-    socket.emit("host:startGame", { gameId, hostToken: hostTokenRef.current });
+    socket.emit("host:startGame", { gameId, hostToken: hostTokenRef.current, revision: savedEditor?.revision });
   }
 
   function handleToggleTheme(themeId: string) {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     const maxThemes = gameState?.availableThemes.length
       ? Math.min(5, gameState.availableThemes.length)
       : 5;
@@ -470,7 +489,7 @@ export function HostPage() {
   }
 
   function handleAddTestTeam() {
-    if (!gameId) return;
+    if (!gameId || !connected || !socket.connected) return;
     const names = ["Команда 1", "Команда 2", "Команда 3"];
     const name = names[gameState?.teams.length ?? 0] ?? "Команда";
     socket.emit(
@@ -483,13 +502,13 @@ export function HostPage() {
   }
 
   function handleOpenQuestion(questionId: string) {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     socket.emit("host:openQuestion", { gameId, hostToken: hostTokenRef.current, questionId });
   }
 
   function handleMarkCorrect() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     const attemptId = gameState?.currentQuestion?.attemptId;
     if (!attemptId) return;
@@ -497,7 +516,7 @@ export function HostPage() {
   }
 
   function handleMarkWrong() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     const attemptId = gameState?.currentQuestion?.attemptId;
     if (!attemptId) return;
@@ -505,19 +524,19 @@ export function HostPage() {
   }
 
   function handlePlayMedia() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     socket.emit("host:playMedia", { gameId, hostToken: hostTokenRef.current });
   }
 
   function handleCloseQuestion() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     socket.emit("host:closeQuestion", { gameId, hostToken: hostTokenRef.current });
   }
 
   function handleNextRound() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     socket.emit("host:nextRound", { gameId, hostToken: hostTokenRef.current });
   }
@@ -527,17 +546,17 @@ export function HostPage() {
   }
 
   function handleRemoveTeam(teamId: string) {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     socket.emit("host:removeTeam", { gameId, hostToken: hostTokenRef.current, teamId });
   }
 
   function handleAdjustScore(teamId: string, delta: number) {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     socket.emit("host:adjustScore", { gameId, hostToken: hostTokenRef.current, teamId, delta });
   }
 
   function handleStartRound() {
-    if (!gameId || !hostTokenRef.current) return;
+    if (!gameId || !hostTokenRef.current || !connected || !socket.connected) return;
     setError(null);
     socket.emit("host:startRound", { gameId, hostToken: hostTokenRef.current });
   }
@@ -812,12 +831,12 @@ export function HostPage() {
             <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <button
                 style={{ ...s.btnSmPrimary, opacity: editorSaving ? 0.6 : 1 }}
-                disabled={editorSaving}
+                disabled={!editorLoaded || editorSaving || !!editorMediaUploadingId}
                 onClick={handleSaveEditor}
               >
                 {editorSaving ? "Сохранение…" : "Сохранить игру"}
               </button>
-              {editorSavedOk && <span style={{ color: "#10B981", fontSize: "0.8rem" }}>✓ Сохранено</span>}
+              {editorSavedOk && editorRounds.flat().length > 0 && !editorSaving && <span style={{ color: "#10B981", fontSize: "0.8rem" }}>✓ Сохранено</span>}
               {editorSaveError && <span style={{ color: "#f87171", fontSize: "0.8rem" }}>{editorSaveError}</span>}
             </div>
           </div>
@@ -848,7 +867,7 @@ export function HostPage() {
           <div style={s.actions}>
             {(() => {
               const validErr = validateEditor();
-              const canStart = gameState.teams.length > 0 && !validErr;
+              const canStart = connected && !editorSaving && !editorMediaUploadingId && gameState.teams.length > 0 && !validErr;
               return (
                 <>
                   {validErr && (

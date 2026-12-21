@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { execFileSync, spawn } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const { cpSync, readdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -104,6 +104,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal((await hostState).status, "LOBBY");
   assert.equal(await db.game.count(), 1);
   assert.equal((await request("/health")).status, "ok");
+  assert.deepEqual(await request("/ready"), { status: "ready" });
   const api = "/api/games/" + gameId;
   const headers = { Authorization: "Bearer " + credentials.hostToken };
   const media = api + "/questions/q0-0/media";
@@ -134,6 +135,8 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     body: JSON.stringify({ allThemes }),
   });
   assert.equal((await request(editor, { headers })).allThemes.length, 20);
+  const beforeMedia = (await request(editor, { headers })).revision;
+  assert.ok(beforeMedia);
   const upload = await fetch(server.origin + api + "/upload", { method: "POST", headers, body: form });
   assert.equal(upload.status, 201);
   const attachment = await upload.json();
@@ -142,10 +145,25 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   });
   assert.equal((await request(editor, { headers })).allThemes[0].questions[0].media.url, attachment.mediaUrl);
 
+  const revision = (await request(editor, { headers })).revision;
+  assert.notEqual(revision, beforeMedia);
+  const save = (data) => fetch(server.origin + editor, {
+    method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  assert.equal((await save({ allThemes, revision: beforeMedia })).status, 409);
+  assert.equal((await save({ allThemes: [null], revision })).status, 400);
+  assert.equal((await request(editor, { headers })).revision, revision);
   let display = await connect();
   const waiting = state(display);
   display.emit("display:join", { gameId });
   assert.equal((await waiting).status, "LOBBY");
+  const invalidTeam = await connect();
+  for (const teamName of ["", "  ", 42, "А".repeat(25)]) {
+    const response = await invalidTeam.timeout(timeout).emitWithAck("player:join", { gameId, teamName });
+    assert.equal(response.ok, false);
+    assert.ok(response.error);
+  }
   let lobby;
   const players = [];
   for (const teamName of ["Альфа", "Бета"]) {
@@ -251,7 +269,26 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   }
 
   await restart(lobby);
-  let selection = await act("startGame", "THEME_SELECTION");
+  async function rejectedCommand(event, payload, expected) {
+    const rejection = once(host, "error", { signal: AbortSignal.timeout(timeout) });
+    host.emit("host:" + event, { ...credentials, ...payload });
+    assert.equal((await rejection)[0].code, expected);
+  }
+  await rejectedCommand("startGame", { revision: beforeMedia }, "START_FAILED");
+  // Проверка запуска выполняется и для сохранённых ранее черновиков.
+  const full = (await request(editor, { headers })).allThemes;
+  const draft = await save({ revision, allThemes: full.slice(0, 14) });
+  assert.equal(draft.status, 200);
+  const draftRevision = (await draft.json()).revision;
+  await rejectedCommand("startGame", { revision: draftRevision }, "START_FAILED");
+  const restored = await save({ revision: draftRevision, allThemes: full });
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).revision, revision);
+  assert.equal((await request("/api/games"))[0].status, "LOBBY");
+  let selection = await act("startGame", "THEME_SELECTION", { revision });
+  await rejectedCommand("selectThemes", { themeIds: Array(5).fill("t0") }, "SELECT_FAILED");
+  await rejectedCommand("selectThemes", { themeIds: null }, "SELECT_FAILED");
+  await rejectedCommand("startRound", {}, "START_ROUND_FAILED");
   for (let round = 1; round <= 3; round++) {
     assert.equal(selection.availableThemes.length, 20 - 5 * (round - 1));
     const selected = allThemes.slice((round - 1) * 5, round * 5);
@@ -382,4 +419,85 @@ test("Восстановление запускает один таймер то
   assert.deepEqual(timers, [["active", now + 5000]]);
   assert.deepEqual(burned.sort(), ["boundary", "expired"]);
   assert.ok(!saved.includes("final"));
+});
+
+test("Ошибка восстановления не открывает игровой порт и завершает процесс с ошибкой", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "game-unready-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dbPath = join(dir, "empty.db");
+  writeFileSync(dbPath, "");
+  const result = spawnSync(process.execPath, [join(backend, "dist/index.js")], {
+    cwd: dir, timeout: 10000, encoding: "utf8",
+    env: { ...process.env, PORT: "0", GAME_DATABASE_URL: "file:" + dbPath },
+  });
+  assert.equal(result.status, 1, result.error?.message);
+  assert.match(result.stderr, /Не удалось восстановить игры/);
+  assert.doesNotMatch(result.stdout, /Backend running/);
+});
+
+const { validateEditorThemes, validateStart, validSelection } = require("../dist/gameValidation");
+const { defaultSettings, handleBuzz, joinTeam } = require("../dist/gameEngine");
+const { persistenceService } = require("../dist/services/PersistenceService");
+
+test("Редактор проверяет привязки, ID, текст, ответ, доступность и цены", () => {
+  const [a, b] = themes();
+  const q = a.questions[0];
+  const check = changes => validateEditorThemes([{ ...a, questions: [{ ...q, ...changes }] }]);
+  assert.equal(check({}), null);
+  for (const invalid of [null, 0, -5, 1.5, "100", 2147483648]) assert.match(check({ price: invalid }), /целую цену/);
+  for (const key of ["text", "answer", "id", "themeId", "status"]) assert.ok(check({ [key]: " " }), key);
+  assert.match(validateEditorThemes([a, a]), /ID/);
+  assert.match(validateEditorThemes([a, { ...b, questions: [{ ...q, themeId: b.id }] }]), /ID/);
+  assert.match(validateEditorThemes([{ ...a, questions: [q, { ...q, id: "other" }] }]), /цена/);
+  for (const invalid of [null, [null], [], [{ ...a, questions: [null] }]]) assert.ok(validateEditorThemes(invalid));
+});
+
+test("Черновики сохраняются, старт требует полного поля, темы нельзя выбирать дважды", () => {
+  const allThemes = themes().slice(0, 15);
+  const game = { settings: defaultSettings, allThemes, usedThemeIds: [] };
+  const draft = allThemes.slice(0, 14);
+  assert.equal(validateEditorThemes(draft), null);
+  assert.match(validateStart({ ...game, allThemes: draft }), /не хватает 1/);
+  assert.equal(validateStart(game), null);
+  const expensive = structuredClone(game);
+  expensive.allThemes[0].questions[0].price = 2147483647;
+  assert.match(validateStart(expensive), /предел счёта/);
+  allThemes[0].questions.pop();
+  assert.match(validateStart(game), /вопросов: 5/);
+  assert.ok(validSelection(game, ["t0", "t1"]));
+  assert.ok(!validSelection(game, ["t0", "t0"]));
+  game.usedThemeIds.push("t1");
+  assert.ok(!validSelection(game, ["t1"]));
+});
+
+test("Имена команд ограничены 24 символами, эквивалентные имена совпадают", async (t) => {
+  t.mock.method(persistenceService, "saveGame", async () => {});
+  const game = { id: "game", status: "LOBBY", settings: defaultSettings, teams: [] };
+  assert.ok((await joinTeam(game, "  Ёж  ", "a")).ok);
+  assert.equal((await joinTeam(game, "Е\u0308Ж", "b")).ok, false);
+  assert.equal((await joinTeam(game, "я".repeat(25), "c")).ok, false);
+  assert.ok((await joinTeam(game, "я".repeat(24), "d")).ok);
+  assert.equal(game.teams.length, 2);
+});
+
+test("Учитывается время получения сигнала сервером, интервал не включает дедлайн", async (t) => {
+  const saved = t.mock.method(persistenceService, "saveGame", async () => {});
+  t.mock.method(Date, "now", () => 5000);
+  const game = {
+    teams: [{ id: "a", joinToken: "token" }], status: "BUZZER_OPEN",
+    currentQuestionState: {
+      buzzerStartedAt: 1000, buzzerDeadline: 2000, attempts: [], excludedTeamIds: [], questionId: "q",
+    },
+  };
+  for (const at of [999, 2000, 2001]) {
+    assert.equal((await handleBuzz(game, "a", "token", at)).ok, false);
+    assert.equal(game.status, "BUZZER_OPEN");
+  }
+  assert.equal(saved.mock.callCount(), 0);
+  for (const at of [1000, 1999]) {
+    const copy = structuredClone(game);
+    assert.ok((await handleBuzz(copy, "a", "token", at)).ok);
+    assert.equal(copy.currentQuestionState.attempts[0].buzzedAt, at);
+  }
+  assert.equal(saved.mock.callCount(), 2);
 });

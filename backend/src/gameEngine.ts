@@ -1,6 +1,8 @@
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
+import { validateStart, validSelection } from "./gameValidation";
+
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
   roundsCount: 3,
@@ -58,9 +60,11 @@ type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 export async function joinTeam(game: Game, teamName: string, socketId: string): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
-  const name = teamName.trim();
+  if (typeof teamName !== "string") return err("Введите название команды");
+  const name = teamName.trim().normalize("NFC");
+  if (name.length > 24) return err("Название команды не должно превышать 24 символа");
   if (!name) return err("Введите название команды");
-  if (game.teams.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+  if (game.teams.some((t) => t.name.normalize("NFC").toLowerCase() === name.toLowerCase())) {
     return err("Команда с таким названием уже есть");
   }
   const now = Date.now();
@@ -124,12 +128,13 @@ export async function createGame(): Promise<Game> {
 
 // ── Игровой процесс ──────────────────────────────────────────────────────────
 
-export async function startGame(game: Game, hostToken: string): Promise<Result> {
+export async function startGame(game: Game, hostToken: string, revision?: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "LOBBY") return err("Игра уже запущена");
   if (game.teams.length === 0) return err("Нет ни одной команды");
-  if (game.allThemes.length === 0) return err("Добавьте темы в редакторе и сохраните игру");
+  const invalid = validateStart(game, revision);
+  if (invalid) return err(invalid);
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
@@ -140,13 +145,7 @@ export async function selectThemes(game: Game, hostToken: string, themeIds: stri
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
-  if (themeIds.length > game.settings.themesPerRound) {
-    return err(`Нельзя выбрать больше ${game.settings.themesPerRound} тем`);
-  }
-  const invalid = themeIds.filter(
-    (id) => game.usedThemeIds.includes(id) || !game.allThemes.some((t) => t.id === id)
-  );
-  if (invalid.length > 0) return err("Выбраны недопустимые темы");
+  if (!validSelection(game, themeIds)) return err("Выбраны недопустимые или повторяющиеся темы");
 
   game.selectedThemeIdsByRound[game.currentRound] = themeIds;
   game.updatedAt = Date.now();
@@ -159,7 +158,7 @@ export async function startRound(game: Game, hostToken: string): Promise<Result>
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
   const selected = game.selectedThemeIdsByRound[game.currentRound] ?? [];
-  if (selected.length !== game.settings.themesPerRound) {
+  if (!validSelection(game, selected) || selected.length !== game.settings.themesPerRound) {
     return err(`Выберите ровно ${game.settings.themesPerRound} тем`);
   }
   game.usedThemeIds.push(...selected);
@@ -221,16 +220,17 @@ export async function openQuestion(game: Game, hostToken: string, questionId: st
   return ok();
 }
 
-export async function handleBuzz(game: Game, teamId: string, joinToken: string): Promise<Result> {
+export async function handleBuzz(game: Game, teamId: string, joinToken: string, receivedAt = Date.now()): Promise<Result> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
   if (team.joinToken !== joinToken) return err("Неверный токен");
   if (game.status !== "BUZZER_OPEN") return err("Кнопка сейчас не активна");
   if (!game.currentQuestionState) return err("Нет активного вопроса");
 
-  const now = Date.now();
-  const { buzzerDeadline, excludedTeamIds, answeringTeamId } = game.currentQuestionState;
-  if (buzzerDeadline && now > buzzerDeadline) return err("Время вышло");
+  const now = receivedAt;
+  const { buzzerStartedAt, buzzerDeadline, excludedTeamIds, answeringTeamId } = game.currentQuestionState;
+  if (buzzerStartedAt !== undefined && now < buzzerStartedAt) return err("Приём ответов ещё не начался");
+  if (buzzerDeadline !== undefined && now >= buzzerDeadline) return err("Время вышло");
   if (excludedTeamIds.includes(teamId)) return err("Вы уже ошиблись на этом вопросе");
   if (answeringTeamId) return err("Кто-то уже отвечает");
 

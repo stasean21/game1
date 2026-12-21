@@ -20,8 +20,14 @@ export function DisplayPage() {
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
 
   useEffect(() => {
-    socket.connect();
+    function joinRoom() {
+      prevStateRef.current = null;
+      if (gameId) socket.emit("display:join", { gameId });
+    }
+    socket.on("connect", joinRoom);
     socket.on("game:state", (state: PublicGameState) => {
+      if (state.gameId !== gameId) return;
+      setError(null);
       const prev = prevStateRef.current;
       if (prev) {
         if (prev.status === "BUZZER_OPEN" && state.status === "PLAYER_ANSWERING") {
@@ -43,11 +49,11 @@ export function DisplayPage() {
       audioRef.current?.play().catch(() => {});
     });
 
-    if (gameId) {
-      socket.emit("display:join", { gameId });
-    }
+    if (socket.connected) joinRoom();
+    else socket.connect();
 
     return () => {
+      socket.off("connect", joinRoom);
       socket.off("game:state");
       socket.off("error");
       socket.off("media:play");
