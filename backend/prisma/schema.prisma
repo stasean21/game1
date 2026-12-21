@@ -29,11 +29,16 @@ generator client {
 //   roundPricesJson            ← Game.settings.roundPrices: Record<number, number[]>
 
 model Game {
-  title        String @default("")
-  id           String @id
+  ownerId      String?
+  owner        Organizer? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  startedAt    BigInt?
+  finishedAt   BigInt?
+  historyJson  String     @default("[]")
+  title        String     @default("")
+  id           String     @id
   hostToken    String
-  status       String @default("LOBBY")
-  currentRound Int    @default(1)
+  status       String     @default("LOBBY")
+  currentRound Int        @default(1)
   createdAt    BigInt // Date.now() — Unix ms
   updatedAt    BigInt // Date.now() — Unix ms
 
@@ -64,6 +69,8 @@ model Game {
   // ── Реляции ───────────────────────────────────────────────────────────────
   teams       Team[]
   scoreEvents ScoreEvent[]
+
+  @@index([ownerId])
 }
 
 // ── Team ──────────────────────────────────────────────────────────────────────
@@ -74,15 +81,16 @@ model Game {
 //   Используется при: player:buzz, player:join (reconnect).
 
 model Team {
+  size      Int?
   id        String  @id
   gameId    String
   name      String
   score     Int     @default(0) // может быть отрицательным (allowNegativeScores)
-  color     String?             // Team.color?: string
+  color     String? // Team.color?: string
   connected Boolean @default(false) // volatile
-  joinToken String  @unique         // токен аутентификации игрока
-  socketId  String?             // volatile — socket.io socket ID текущей сессии
-  joinedAt  BigInt              // Date.now() — Unix ms
+  joinToken String  @unique // токен аутентификации игрока
+  socketId  String? // volatile — socket.io socket ID текущей сессии
+  joinedAt  BigInt // Date.now() — Unix ms
 
   // ── Реляции ───────────────────────────────────────────────────────────────
   game        Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
@@ -104,10 +112,11 @@ model ScoreEvent {
   id         String  @id
   gameId     String
   teamId     String
-  delta      Int     // может быть отрицательным (штраф за неверный ответ)
-  reason     String  // ScoreEvent.reason union → String
+  round      Int?
+  delta      Int // может быть отрицательным (штраф за неверный ответ)
+  reason     String // ScoreEvent.reason union → String
   questionId String? // ScoreEvent.questionId?: string
-  createdAt  BigInt  // Date.now() — Unix ms
+  createdAt  BigInt // Date.now() — Unix ms
 
   // ── Реляции ───────────────────────────────────────────────────────────────
   game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
@@ -118,4 +127,22 @@ model ScoreEvent {
   // ScoreEventRepository.findByTeamId(teamId)  — история очков команды
   @@index([gameId])
   @@index([teamId])
+}
+
+model Organizer {
+  id       String    @id @default(uuid())
+  email    String    @unique
+  name     String
+  password String
+  sessions Session[]
+  games    Game[]
+}
+
+model Session {
+  id          String    @id
+  organizerId String
+  organizer   Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  expiresAt   BigInt
+
+  @@index([organizerId])
 }

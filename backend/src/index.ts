@@ -3,7 +3,7 @@ import fs from "fs";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import cors from "cors";
+import { accounts, account, requireAccount, sameOrigin, sessionId } from "./accounts";
 import {
   createGame,
   getPublicGameState,
@@ -37,7 +37,7 @@ import type { Game } from "./types";
 const PORT = process.env.PORT ?? 3001;
 
 const app = express();
-app.use(cors());
+app.use((req,res,next) => sameOrigin(req) ? next() : res.sendStatus(403));
 app.use("/api/games/:gameId/editor", express.json({ limit: "2mb" }));
 app.use(express.json());
 
@@ -53,7 +53,7 @@ app.use("/uploads", express.static(uploadsDir));
 const httpServer = createServer(app);
 
 const io = new Server(httpServer, {
-  cors: { origin: "*", methods: ["GET", "POST"] },
+  allowRequest: (req, done) => done(null, sameOrigin(req)),
 });
 
 app.get("/health", (_req, res) => {
@@ -72,24 +72,51 @@ app.get("/ready", async (_req, res) => {
 });
 
 // GET /api/games — список всех игр для экрана ведущего
-app.get("/api/games", async (_req, res) => {
+accounts(app, id => io.in("session:" + id).disconnectSockets(true));
+app.use("/api/games", requireAccount);
+
+app.get("/api/games", async (_req, res, next) => {
   try {
-    const games = await store.getAllGames();
-    res.json(
-      games.map((g) => ({
-        id: g.id,
-        title: g.title,
-        status: g.status,
-        currentRound: g.currentRound,
-        teamsCount: g.teams.length,
-        createdAt: g.createdAt,
-        updatedAt: g.updatedAt,
-        isFinished: g.status === "GAME_OVER",
-      }))
-    );
-  } catch {
-    res.status(500).json({ error: "Failed to load games" });
-  }
+    const games = await prisma.game.findMany({
+      where: { ownerId: res.locals.owner.id }, orderBy: { updatedAt: "desc" },
+      select: { id:true, title:true, status:true, currentRound:true, hostToken:true,
+        createdAt:true, updatedAt:true, _count:{select:{teams:true}} },
+    });
+    res.json(games.map(({_count, ...g}) => ({
+      ...g, teamsCount:_count.teams, createdAt:Number(g.createdAt), updatedAt:Number(g.updatedAt),
+      isFinished:g.status==="GAME_OVER"
+    })));
+  } catch (error) { next(error); }
+});
+
+app.get("/api/analytics", requireAccount, async (_req, res, next) => {
+  try {
+    const games = await prisma.game.findMany({
+      where: { ownerId: res.locals.owner.id }, orderBy: { createdAt: "desc" },
+      select: { id:true, title:true, status:true, currentRound:true, createdAt:true,
+        startedAt:true, finishedAt:true, historyJson:true,
+        teams:{select:{id:true,name:true,size:true,score:true},orderBy:{score:"desc"}},
+        scoreEvents:{select:{round:true,teamId:true,delta:true,reason:true,questionId:true,createdAt:true},orderBy:{createdAt:"asc"}}
+      }
+    });
+    res.json(games.map(({historyJson,scoreEvents,...g}) => ({
+      ...g, createdAt:Number(g.createdAt), startedAt:g.startedAt && Number(g.startedAt),
+      finishedAt:g.finishedAt && Number(g.finishedAt), history:JSON.parse(historyJson),
+      scoreEvents:scoreEvents.map(e => ({...e,createdAt:Number(e.createdAt)}))
+    })));
+  } catch (error) { next(error); }
+});
+
+app.post("/api/games/:gameId/claim", (req,res,next) => {
+  const key = req.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!key) return res.sendStatus(401);
+  const id = req.params.gameId;
+  inGameOrder(id, async () => {
+    const result = await prisma.game.updateMany({
+      where:{id,ownerId:null,hostToken:key}, data:{ownerId:res.locals.owner.id}
+    });
+    res.sendStatus(result.count ? 204 : 403);
+  }).catch(next);
 });
 
 // Все операции с содержимым игры требуют ключ именно этой партии.
@@ -99,7 +126,7 @@ const requireHost: express.RequestHandler = async (req, res, next) => {
   if (!auth) return res.status(401).json({ error: "Нужен ключ ведущего" });
   try {
     const game = await store.getGame(req.params.gameId);
-    if (!game || auth !== `Bearer ${game.hostToken}`) {
+    if (!game || game.ownerId !== res.locals.owner.id || auth !== `Bearer ${game.hostToken}`) {
       return res.status(403).json({ error: "Нет доступа к этой игре" });
     }
     res.set("Cache-Control", "no-store");
@@ -251,6 +278,18 @@ function clearBuzzerTimer(gameId: string) {
 io.on("connection", (socket) => {
   console.log(`[socket] connected: ${socket.id}`);
 
+  async function organizer() {
+    const session = await account(socket.request);
+    if (!session || !socket.connected) return;
+    const room = "session:" + sessionId(socket.request);
+    if (!socket.rooms.has(room)) {
+      socket.join(room);
+      const expiry = setTimeout(() => socket.disconnect(true), Number(session.expiresAt) - Date.now());
+      socket.once("disconnect", () => clearTimeout(expiry));
+    }
+    return session.organizer;
+  }
+
   function onGame<P extends { gameId: string }, A extends unknown[]>(
     event: string, handler: (payload: P, receivedAt: number, ...args: A) => Promise<void>
   ) {
@@ -261,7 +300,16 @@ io.on("connection", (socket) => {
       }
       // Фиксируем время до ожидания очереди и чтения SQLite. Клиент его не задаёт.
       const receivedAt = Date.now();
-      inGameOrder(payload.gameId, () => handler(payload, receivedAt, ...args)).catch((error) => {
+      inGameOrder(payload.gameId, async () => {
+        if (event.startsWith("host:")) {
+          const user = await organizer();
+          if (!user || !await prisma.game.count({where:{id:payload.gameId,ownerId:user.id}})) {
+            socket.emit("error", {code:"UNAUTHORIZED", message:"Нет доступа к этой игре"});
+            return;
+          }
+        }
+        await handler(payload, receivedAt, ...args);
+      }).catch((error) => {
         console.error("[game]", error);
         socket.emit("error", { code: "GAME_ERROR", message: "Не удалось выполнить действие" });
       });
@@ -280,7 +328,12 @@ io.on("connection", (socket) => {
     }
     let game: Game;
     try {
-      game = await createGame(title.trim(), themes);
+      const user = await organizer();
+      if (!user) {
+        if (typeof callback === "function") callback({error:"Войдите в аккаунт организатора"});
+        return;
+      }
+      game = await createGame(title.trim(), themes, user.id);
     } catch (error) {
       console.error("[host] createGame", error);
       if (typeof callback === "function") callback({ error: "Не удалось создать игру" });
@@ -433,7 +486,7 @@ io.on("connection", (socket) => {
   onGame(
     "player:join",
     async (
-      payload: { gameId: string; teamName: string; existingTeamId?: string; joinToken?: string },
+      payload: { gameId: string; teamName: string; size?: number; existingTeamId?: string; joinToken?: string },
       _receivedAt: number,
       callback: (res: { ok: boolean; teamId?: string; joinToken?: string; error?: string }) => void
     ) => {
@@ -455,7 +508,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      const result = await joinTeam(game, payload.teamName, socket.id);
+      const result = await joinTeam(game, payload.teamName, socket.id, payload.size);
       if (!result.ok) { callback({ ok: false, error: result.error }); return; }
       socket.join(`game:${game.id}`);
       socketTeamMap.set(socket.id, { gameId: game.id, teamId: result.team.id });

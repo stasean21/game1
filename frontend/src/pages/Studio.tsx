@@ -1,3 +1,4 @@
+import {hostKeys} from "../hostKeys";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { PublicGameState, QuestionMedia } from "../types";
@@ -143,7 +144,7 @@ function Header({ children }: { children: ReactNode }) {
     <header>
       <nav>
         <div className="logo">{icon("logo")}</div>
-        <strong>Своя игра</strong>
+        <a href="/dashboard" style={{color:"inherit",textDecoration:"none"}} title="В кабинет"><strong>Своя игра</strong></a>
         <span className="role">Ведущий</span>
         <div className="push" />
         {children}
@@ -327,7 +328,7 @@ export function CreateStudio({
             [...games]
               .sort((a, b) => b.updatedAt - a.updatedAt)
               .map((g) => {
-                const mine = !!localStorage.getItem("hostToken_" + g.id);
+                const mine = !!hostKeys.get(g.id);
                 return (
                   <div key={g.id} className="library">
                     <div>
@@ -394,7 +395,7 @@ function count(g: Theme) {
 }
 function headers(gameId: string) {
   return {
-    Authorization: "Bearer " + localStorage.getItem("hostToken_" + gameId),
+    Authorization: "Bearer " + hostKeys.get(gameId),
   };
 }
 type EditorProps = {

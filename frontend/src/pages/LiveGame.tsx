@@ -252,7 +252,7 @@ export function LiveGame({
           <div className="logo">
             <Icon i={0} />
           </div>
-          <strong>Своя игра</strong>
+          <a href="/dashboard" style={{color:"inherit",textDecoration:"none"}} title="В кабинет"><strong>Своя игра</strong></a>
           <span className="role">Ведущий · {g.gameId}</span>
           <small className="push">
             <i

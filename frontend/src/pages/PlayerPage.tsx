@@ -125,6 +125,7 @@ export function PlayerPage() {
   const prevStateRef = useRef<PublicGameState | null>(null);
   const myTeamIdRef = useRef<string | null>(null);
   const sounds = useSounds();
+  const [size, setSize] = useState("");
   const [name, setName] = useState("");
   const [connection, setConnection] = useState<Connection>("restoring");
   const [sending, setSending] = useState(false);
@@ -221,7 +222,7 @@ export function PlayerPage() {
     setError(null);
     socket.emit(
       "player:join",
-      { gameId, teamName },
+      { gameId, teamName, size: size ? Number(size) : undefined },
       (res: JoinResponse) => {
         setJoining(false);
         if (res.ok && res.teamId && res.joinToken) {
@@ -250,6 +251,10 @@ export function PlayerPage() {
           <label>Название команды
             <input maxLength={24} placeholder="Знатоки" value={name} disabled={joining}
               onChange={e => setName(e.target.value)} />
+          </label>
+          <label>Сколько вас в команде?
+            <input type="number" inputMode="numeric" min="1" step="1" placeholder="Необязательно" value={size} disabled={joining}
+              onChange={e => setSize(e.target.value)} />
           </label>
           {error && <p role="alert">{error}</p>}
           <button disabled={!name.trim() || joining || connection !== "online"}>

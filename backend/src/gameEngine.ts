@@ -1,3 +1,4 @@
+import { store } from "./store";
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
@@ -57,10 +58,11 @@ function verifyHost(game: Game, hostToken: string): { ok: false; error: string }
 
 type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 
-export async function joinTeam(game: Game, teamName: string, socketId: string): Promise<JoinResult> {
+export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
   if (typeof teamName !== "string") return err("Введите название команды");
+  if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 2147483647)) return err("Укажите число участников");
   const name = teamName.trim().normalize("NFC");
   if (name.length > 24) return err("Название команды не должно превышать 24 символа");
   if (!name) return err("Введите название команды");
@@ -76,6 +78,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string): 
     connected: true,
     joinToken: generateToken(),
     socketId,
+    size,
     joinedAt: now,
   };
   game.teams.push(team);
@@ -106,10 +109,12 @@ export async function setTeamDisconnected(game: Game, socketId: string): Promise
 
 // ── Создание игры ────────────────────────────────────────────────────────────
 
-export async function createGame(title = "", allThemes: Game["allThemes"] = []): Promise<Game> {
+export async function createGame(title: string, allThemes: Game["allThemes"], ownerId: string): Promise<Game> {
   const now = Date.now();
   const game: Game = {
     id: generateGameId(),
+    ownerId,
+    history: [],
     hostToken: generateToken(),
     status: "LOBBY",
     currentRound: 1,
@@ -123,7 +128,8 @@ export async function createGame(title = "", allThemes: Game["allThemes"] = []):
     createdAt: now,
     updatedAt: now,
   };
-  await persistenceService.saveGame(game);
+  // При совпадении кода нельзя перезаписывать чужую игру.
+  await store.createGame(game);
   return game;
 }
 
@@ -136,6 +142,7 @@ export async function startGame(game: Game, hostToken: string, revision?: string
   if (game.teams.length === 0) return err("Нет ни одной команды");
   const invalid = validateStart(game, revision);
   if (invalid) return err(invalid);
+  game.startedAt = Date.now();
   game.status = "THEME_SELECTION";
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
@@ -241,6 +248,7 @@ export async function handleBuzz(game: Game, teamId: string, joinToken: string, 
     teamId,
     questionId: game.currentQuestionState.questionId,
     buzzedAt: now,
+    reactionMs: buzzerStartedAt === undefined ? undefined : now - buzzerStartedAt,
   });
   game.status = "PLAYER_ANSWERING";
   game.updatedAt = now;
@@ -281,6 +289,7 @@ export async function markCorrect(game: Game, hostToken: string, attemptId: stri
   if (attempt && !attempt.result) { attempt.result = "CORRECT"; attempt.scoreChange = price; }
 
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId: qs.answeringTeamId,
@@ -291,7 +300,7 @@ export async function markCorrect(game: Game, hostToken: string, attemptId: stri
   });
 
   qs.outcome = "correct";
-  game.status = "ANSWER_RESULT";
+  recordResult(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
   return ok();
@@ -323,6 +332,7 @@ export async function markWrong(game: Game, hostToken: string, attemptId: string
   attempt.scoreChange = -price;
 
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId: qs.answeringTeamId,
@@ -371,6 +381,7 @@ export async function adjustScore(game: Game, hostToken: string, teamId: string,
   if (!team) return err("Команда не найдена");
   team.score += delta;
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId,
@@ -397,6 +408,7 @@ export async function reviewQuestion(game: Game, hostToken: string, questionId: 
   } else if (action === "finishQuestion" && game.status === "ANSWER_REVEALED") {
     game.currentQuestionState = undefined;
     game.status = nextStatusAfterQuestion(game);
+    if (game.status === "GAME_OVER") game.finishedAt = Date.now();
   } else {
     return err("Действие недоступно на этом этапе");
   }
@@ -416,6 +428,20 @@ export async function nextRound(game: Game, hostToken: string): Promise<Result> 
   return ok();
 }
 
+function recordResult(game: Game) {
+  const state = game.currentQuestionState!;
+  const theme = game.allThemes.find(t => t.id === state.themeId);
+  const question = theme?.questions.find(q => q.id === state.questionId);
+  (game.history ??= []).push({
+    questionId: state.questionId, round: game.currentRound,
+    price: question?.price, theme: theme?.title ?? "", text: question?.text ?? "",
+    openedAt: state.openedAt, outcome: state.outcome,
+    closedAt: state.outcome === "timeout" ? state.buzzerDeadline ?? Date.now() : Date.now(),
+    attempts: state.attempts,
+  });
+  game.status = "ANSWER_RESULT";
+}
+
 export async function burnQuestion(game: Game, outcome: "missed" | "timeout" | "skip" = "timeout"): Promise<void> {
   if (!game.currentQuestionState) return;
   const { questionId } = game.currentQuestionState;
@@ -424,7 +450,7 @@ export async function burnQuestion(game: Game, outcome: "missed" | "timeout" | "
     if (q) { q.status = "BURNED"; break; }
   }
   game.currentQuestionState.outcome = outcome;
-  game.status = "ANSWER_RESULT";
+  recordResult(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
 }

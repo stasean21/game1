@@ -46,6 +46,7 @@ export type Team = {
   color?: string;
   connected: boolean;
   joinToken: string;
+  size?: number;
   socketId?: string;
   joinedAt: number;
 };
@@ -55,6 +56,7 @@ export type AnswerAttempt = {
   teamId: string;
   questionId: string;
   buzzedAt: number;
+  reactionMs?: number;
   result?: "CORRECT" | "WRONG";
   scoreChange?: number;
 };
@@ -75,6 +77,7 @@ export type ScoreEvent = {
   id: string;
   gameId: string;
   teamId: string;
+  round?: number;
   delta: number;
   reason: "CORRECT_ANSWER" | "WRONG_ANSWER" | "MANUAL_ADJUSTMENT";
   questionId?: string;
@@ -91,7 +94,19 @@ export type GameSettings = {
   roundPrices: Record<number, number[]>;
 };
 
+export type QuestionLog = Pick<CurrentQuestionState, "questionId" | "openedAt" | "outcome" | "attempts"> & {
+  round: number;
+  theme: string;
+  text: string;
+  price?: number;
+  closedAt: number;
+};
+
 export type Game = {
+  ownerId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  history?: QuestionLog[];
   title: string;
   id: string;
   hostToken: string;

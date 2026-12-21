@@ -1,3 +1,4 @@
+import {hostKeys} from "../hostKeys";
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { socket } from "../socket";
@@ -12,7 +13,7 @@ import {
   type Draft,
 } from "./Studio";
 function hostHeaders(id: string) {
-  const token = localStorage.getItem(`hostToken_${id}`);
+  const token = hostKeys.get(id);
   if (!token)
     throw new Error("На этом устройстве нет ключа ведущего этой игры");
   return { Authorization: `Bearer ${token}` };
@@ -52,10 +53,10 @@ export function HostPage() {
         setConnected(true);
         return;
       }
-      const token = localStorage.getItem(`hostToken_${gameId}`);
-      hostTokenRef.current = token;
+      const token = hostKeys.get(gameId);
+      hostTokenRef.current = token ?? null;
       if (!token) {
-        setError("hostToken не найден. Создайте новую игру.");
+        setError("Игра недоступна. Проверьте аккаунт или привяжите старую игру в кабинете.");
         return;
       }
       socket.emit("host:joinGame", { gameId, hostToken: token });
@@ -176,7 +177,7 @@ export function HostPage() {
           setCreating(false);
           return;
         }
-        localStorage.setItem(`hostToken_${res.gameId}`, res.hostToken);
+        hostKeys.set(res.gameId, res.hostToken);
         setCreating(false);
         navigate(`/host/${res.gameId}`);
       },
@@ -333,7 +334,7 @@ export function HostPage() {
         headers: hostHeaders(id),
       });
       if (!res.ok) throw new Error("Удаление отклонено");
-      localStorage.removeItem(`hostToken_${id}`);
+      hostKeys.delete(id);
       setSavedGames((prev) => (prev ?? []).filter((g) => g.id !== id));
     } catch {
       setError("Не удалось удалить игру");
@@ -355,7 +356,7 @@ export function HostPage() {
     return (
       <div style={s.container}>
         {error ? (
-          <p style={s.error}>{error}</p>
+          <><p style={s.error}>{error}</p><a href="/dashboard?history">Мои игры</a></>
         ) : (
           <p style={s.waiting}>Подключение к игре {gameId}…</p>
         )}

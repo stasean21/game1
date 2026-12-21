@@ -82,20 +82,31 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   );
   server = await start(dir, url);
 
-  async function connect() {
-    const socket = io(server.origin, { forceNew: true, reconnection: false });
+  async function connect(session) {
+    const socket = io(server.origin, { extraHeaders: session ? {Cookie:session} : {}, forceNew: true, reconnection: false });
     clients.push(socket);
     await once(socket, "connect", { signal: AbortSignal.timeout(timeout) });
     return socket;
   }
   async function request(path, options) {
-    const response = await fetch(server.origin + path, { ...options, signal: AbortSignal.timeout(timeout) });
+    const response = await fetch(server.origin + path, { ...options, headers: { Cookie, ...options?.headers }, signal: AbortSignal.timeout(timeout) });
     assert.equal(response.status, 200, path);
     return response.json();
   }
   const state = (socket) =>
     once(socket, "game:state", { signal: AbortSignal.timeout(timeout) }).then(([s]) => s);
-  let host = await connect();
+  async function register(email,mode="register") {
+    const response=await fetch(server.origin+"/api/account/"+mode,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:"Организатор",email,password:"example-only-123"})
+    });
+    assert.equal(response.status,200);
+    return response.headers.get("set-cookie").split(";")[0];
+  }
+  const guest=await connect();
+  assert.ok((await guest.timeout(timeout).emitWithAck("host:createGame",{})).error);
+  const Cookie=await register("first@example.org");
+  let host = await connect(Cookie);
   const hostState = state(host);
   const credentials = await host.timeout(timeout).emitWithAck("host:createGame", {title:"Вечер пятницы"});
   const { gameId } = credentials;
@@ -106,13 +117,25 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal((await request("/health")).status, "ok");
   assert.deepEqual(await request("/ready"), { status: "ready" });
   const api = "/api/games/" + gameId;
-  const headers = { Authorization: "Bearer " + credentials.hostToken };
+  const headers = { Cookie, Authorization: "Bearer " + credentials.hostToken };
+  const second=await register("second@example.org");
+  const stolen={...headers,Cookie:second};
+  assert.deepEqual(await request("/api/games",{headers:stolen}),[]);
+  assert.deepEqual(await request("/api/analytics",{headers:stolen}),[]);
+  assert.equal((await fetch(server.origin+editor,{headers:stolen})).status,403);
+  const outsider=await connect(second);
+  const denied=once(outsider,"error",{signal:AbortSignal.timeout(timeout)});
+  outsider.emit("host:joinGame",credentials);
+  assert.equal((await denied)[0].code,"UNAUTHORIZED");
+  await request("/api/account/logout",{method:"POST",headers:stolen});
+  assert.equal((await fetch(server.origin+"/api/account",{headers:stolen})).status,401);
+  await register("second@example.org","login");
   const media = api + "/questions/q0-0/media";
   const form = new FormData();
   form.append("file", new Blob([Buffer.from("iVBORw0KGgo=", "base64")], { type: "image/png" }), "cover.png");
-  const other = await connect();
+  const other = await connect(Cookie);
   const foreign = await other.timeout(timeout).emitWithAck("host:createGame", {});
-  const foreignHeaders = { Authorization: "Bearer " + foreign.hostToken };
+  const foreignHeaders = { Cookie, Authorization: "Bearer " + foreign.hostToken };
   for (const [path, method, body] of [
     [editor, "GET"], [editor, "PUT", JSON.stringify({ allThemes })],
     [api + "/upload", "POST", form], [media, "PATCH", JSON.stringify({ mediaType: "image", mediaUrl: "/uploads/test.png" })],
@@ -127,6 +150,11 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   }
   assert.deepEqual(readdirSync(join(dir, "uploads")), []);
   assert.equal((await request(editor, { headers })).allThemes.length, 0);
+  await db.game.update({where:{id:foreign.gameId},data:{ownerId:null}});
+  const claim=server.origin+"/api/games/"+foreign.gameId+"/claim";
+  assert.equal((await fetch(claim,{method:"POST",headers})).status,403);
+  assert.equal((await fetch(claim,{method:"POST",headers:foreignHeaders})).status,204);
+  assert.equal((await fetch(claim,{method:"POST",headers:foreignHeaders})).status,403);
   await request("/api/games/" + foreign.gameId, { method: "DELETE", headers: foreignHeaders });
   assert.equal(await db.game.count(), 1);
   await request(editor, {
@@ -160,7 +188,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal((await waiting).status, "LOBBY");
   const invalidTeam = await connect();
   for (const teamName of ["", "  ", 42, "А".repeat(25)]) {
-    const response = await invalidTeam.timeout(timeout).emitWithAck("player:join", { gameId, teamName });
+    const response = await invalidTeam.timeout(timeout).emitWithAck("player:join", { gameId, teamName, size:3 });
     assert.equal(response.ok, false);
     assert.ok(response.error);
   }
@@ -169,7 +197,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   for (const teamName of ["Альфа", "Бета"]) {
     const socket = await connect();
     const update = state(display);
-    const joined = await socket.timeout(timeout).emitWithAck("player:join", { gameId, teamName });
+    const joined = await socket.timeout(timeout).emitWithAck("player:join", { gameId, teamName, size:3 });
     assert.ok(joined.ok);
     players.push({ socket, teamId: joined.teamId, joinToken: joined.joinToken });
     lobby = await update;
@@ -225,7 +253,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
       });
     }
     server = await start(dir, url);
-    host = await connect();
+    host = await connect(Cookie);
     display = await connect();
     const hostReady = state(host);
     host.emit("host:joinGame", credentials);
@@ -423,6 +451,20 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal((await request("/api/games"))[0].isFinished, true);
   await stop(server);
   server = await start(dir, url);
+  const [report]=await request("/api/analytics");
+  assert.equal(report.history.length,75);
+  assert.equal(report.scoreEvents.length,12);
+  assert.ok(report.scoreEvents.every(e=>e.round>=1&&e.round<=3));
+  assert.ok(report.history.some(q=>q.outcome==="skip"));
+  assert.ok(report.history.some(q=>q.outcome==="timeout"));
+  for (const team of report.teams) {
+    const score=report.scoreEvents.filter(e=>e.teamId===team.id).reduce((sum,e)=>sum+e.delta,0);
+    assert.equal(team.score,score);
+  }
+  assert.ok(report.startedAt && report.finishedAt>=report.startedAt);
+  assert.equal(report.teams[0].size,3);
+  assert.ok(report.history.some(q=>q.attempts.some(a=>a.reactionMs>=0)));
+  assert.equal(report.hostToken,undefined);
   const viewer = await connect();
   const final = state(viewer);
   viewer.emit("display:join", { gameId });
@@ -566,6 +608,7 @@ test("Общий таймер вопроса исключает время от�
     now += 60000;
     assert.ok((await markWrong(game, "host", qs.attempts.at(-1).id)).ok);
     assert.equal(game.status, "BUZZER_OPEN");
+    assert.equal(qs.attempts.at(-1).reactionMs, elapsed);
     assert.equal(qs.buzzerStartedAt, now);
     assert.equal(qs.buzzerDeadline, now + remaining);
     assert.equal((await handleBuzz(game, id, id)).ok, false);
