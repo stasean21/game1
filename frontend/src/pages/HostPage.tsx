@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { socket } from "../socket";
 import type { PublicGameState } from "../types";
 import { GameBoard } from "../components/GameBoard";
@@ -25,6 +25,12 @@ type EditorQ = {
   mediaUrl?: string;
 };
 type EditorTheme = { id: string; title: string; questions: EditorQ[] };
+
+function hostHeaders(id: string) {
+  const token = localStorage.getItem(`hostToken_${id}`);
+  if (!token) throw new Error("На этом устройстве нет ключа ведущего этой игры");
+  return { Authorization: `Bearer ${token}` };
+}
 
 function genId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -147,8 +153,11 @@ export function HostPage() {
   // Загружаем редактор когда попадаем в LOBBY
   useEffect(() => {
     if (!gameId || gameState?.status !== "LOBBY" || editorLoaded) return;
-    fetch(`/api/games/${gameId}/editor`)
-      .then((r) => r.json())
+    fetch(`/api/games/${gameId}/editor`, { headers: hostHeaders(gameId) })
+      .then(async (r) => {
+        if (!r.ok) throw new Error("Нет доступа к редактору");
+        return r.json();
+      })
       .then(({ allThemes, settings }) => {
         const rc: number = settings.roundsCount ?? 3;
         const tp: number = settings.themesPerRound ?? 5;
@@ -177,8 +186,7 @@ export function HostPage() {
         setEditorLoaded(true);
       })
       .catch(() => {
-        setEditorRounds([[], [], []]);
-        setEditorLoaded(true);
+        setError("Не удалось загрузить редактор. Проверьте доступ и обновите страницу.");
       });
   }, [gameId, gameState?.status, editorLoaded]);
 
@@ -222,7 +230,7 @@ export function HostPage() {
       }));
       const res = await fetch(`/api/games/${gameId}/editor`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...hostHeaders(gameId), "Content-Type": "application/json" },
         body: JSON.stringify({ allThemes }),
       });
       const data = await res.json();
@@ -358,13 +366,13 @@ export function HostPage() {
     questionId: string
   ) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !gameId) return;
     const formData = new FormData();
     formData.append("file", file);
     setEditorMediaUploadingId(questionId);
     setEditorMediaErrors((prev) => ({ ...prev, [questionId]: "" }));
     try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await fetch(`/api/games/${gameId}/upload`, { method: "POST", headers: hostHeaders(gameId), body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Ошибка загрузки");
       setEditorQuestionMedia(roundIdx, themeIdx, qIdx, { mediaType: data.mediaType, mediaUrl: data.mediaUrl });
@@ -385,14 +393,14 @@ export function HostPage() {
 
   async function handleUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !gameId) return;
     const formData = new FormData();
     formData.append("file", file);
     setUploading(true);
     setUploadError(null);
     setUploadedMedia(null);
     try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await fetch(`/api/games/${gameId}/upload`, { method: "POST", headers: hostHeaders(gameId), body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Ошибка загрузки");
       setUploadedMedia(data);
@@ -411,7 +419,7 @@ export function HostPage() {
         `/api/games/${gameId}/questions/${gameState.currentQuestion.id}/media`,
         {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...hostHeaders(gameId), "Content-Type": "application/json" },
           body: JSON.stringify(uploadedMedia),
         }
       );
@@ -483,13 +491,17 @@ export function HostPage() {
   function handleMarkCorrect() {
     if (!gameId || !hostTokenRef.current) return;
     setError(null);
-    socket.emit("host:markCorrect", { gameId, hostToken: hostTokenRef.current });
+    const attemptId = gameState?.currentQuestion?.attemptId;
+    if (!attemptId) return;
+    socket.emit("host:markCorrect", { gameId, hostToken: hostTokenRef.current, attemptId });
   }
 
   function handleMarkWrong() {
     if (!gameId || !hostTokenRef.current) return;
     setError(null);
-    socket.emit("host:markWrong", { gameId, hostToken: hostTokenRef.current });
+    const attemptId = gameState?.currentQuestion?.attemptId;
+    if (!attemptId) return;
+    socket.emit("host:markWrong", { gameId, hostToken: hostTokenRef.current, attemptId });
   }
 
   function handlePlayMedia() {
@@ -536,10 +548,10 @@ export function HostPage() {
 
   async function handleDeleteGame(id: string) {
     try {
-      const res = await fetch(`/api/games/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        setSavedGames((prev) => (prev ?? []).filter((g) => g.id !== id));
-      }
+      const res = await fetch(`/api/games/${id}`, { method: "DELETE", headers: hostHeaders(id) });
+      if (!res.ok) throw new Error("Удаление отклонено");
+      localStorage.removeItem(`hostToken_${id}`);
+      setSavedGames((prev) => (prev ?? []).filter((g) => g.id !== id));
     } catch {
       setError("Не удалось удалить игру");
     }
@@ -563,6 +575,7 @@ export function HostPage() {
         <div style={s.container}>
           <h1 style={s.logo}>СВОЯ ИГРА</h1>
           <p style={s.subtitle}>Панель ведущего</p>
+          <Link to="/roadmap" style={{ color: "#a5b4fc", fontSize: "0.9rem" }}>Дорожная карта</Link>
           {error && <p style={s.error}>{error}</p>}
 
           <div style={s.card}>
@@ -595,7 +608,7 @@ export function HostPage() {
                     >
                       Общий экран
                     </button>
-                    {!g.isFinished && (
+                    {!g.isFinished && localStorage.getItem(`hostToken_${g.id}`) && (
                       <button
                         style={s.btnSmPrimary}
                         onClick={() => navigate(`/host/${g.id}`)}
@@ -603,12 +616,12 @@ export function HostPage() {
                         Продолжить
                       </button>
                     )}
-                    <button
+                    {localStorage.getItem(`hostToken_${g.id}`) && <button
                       style={s.btnSmDanger}
                       onClick={() => handleDeleteGame(g.id)}
                     >
                       Удалить
-                    </button>
+                    </button>}
                   </div>
                 </li>
               ))}
@@ -627,6 +640,7 @@ export function HostPage() {
       <div style={s.container}>
         <h1 style={s.logo}>СВОЯ ИГРА</h1>
         <p style={s.subtitle}>Панель ведущего</p>
+        <Link to="/roadmap" style={{ color: "#a5b4fc", fontSize: "0.9rem" }}>Дорожная карта</Link>
         {error && <p style={s.error}>{error}</p>}
         <button style={s.btnPrimary} onClick={handleCreateGame} disabled={creating}>
           {creating ? "Создаём игру…" : "Создать игру"}
@@ -643,7 +657,7 @@ export function HostPage() {
   if (!gameState) {
     return (
       <div style={s.container}>
-        <p style={s.waiting}>Подключение к игре {gameId}…</p>
+        {error ? <p style={s.error}>{error}</p> : <p style={s.waiting}>Подключение к игре {gameId}…</p>}
       </div>
     );
   }

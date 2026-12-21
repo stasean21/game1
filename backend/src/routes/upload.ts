@@ -30,7 +30,11 @@ const SIZE_LIMITS: Record<"image" | "audio" | "video", number> = {
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
+    const extensions: Record<string, string> = {
+      "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+      "audio/mpeg": ".mp3", "audio/wav": ".wav", "video/mp4": ".mp4",
+    };
+    const ext = extensions[file.mimetype];
     cb(null, `${Date.now()}_${randomBytes(4).toString("hex")}${ext}`);
   },
 });
@@ -53,7 +57,7 @@ const upload = multer({
 
 export const uploadRouter = Router();
 
-// POST /api/upload
+// POST /api/games/:gameId/upload
 // Content-Type: multipart/form-data; field name: "file"
 // Ответ: { mediaType, mediaUrl }
 uploadRouter.post(

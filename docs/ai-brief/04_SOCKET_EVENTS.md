@@ -136,6 +136,8 @@ type HostOpenBuzzersPayload = {
 - Сервер создаёт `buzzerDeadline`.
 - Сервер переводит игру в `BUZZER_OPEN`.
 
+В версии 0.4 только ведущему передаются `currentQuestion.answer` и ID активной попытки `currentQuestion.attemptId`. Оба решения требуют актуальный ID. При повторе сервер возвращает `MARK_FAILED` без изменения счёта.
+
 ### host:markCorrect
 
 Отметить правильный ответ.
@@ -144,6 +146,7 @@ type HostOpenBuzzersPayload = {
 type HostMarkCorrectPayload = {
   gameId: string;
   hostToken: string;
+  attemptId: string; // Из currentQuestion ведущего.
 };
 ```
 
@@ -163,6 +166,7 @@ type HostMarkCorrectPayload = {
 type HostMarkWrongPayload = {
   gameId: string;
   hostToken: string;
+  attemptId: string; // Из currentQuestion ведущего.
 };
 ```
 

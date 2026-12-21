@@ -51,6 +51,7 @@ export type Team = {
 };
 
 export type AnswerAttempt = {
+  id?: string; // Старые сохранения не содержат ID попытки.
   teamId: string;
   questionId: string;
   buzzedAt: number;
@@ -134,10 +135,13 @@ export type PublicGameState = {
     themeTitle: string;
     price: number;
     text: string;
-    answer: string;
+    answer?: string;
+    attemptId?: string;
     media?: QuestionMedia;
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;
+    buzzerStartedAt?: number;
+    buzzedAt?: number;
   };
 };
