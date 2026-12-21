@@ -236,6 +236,7 @@ export async function handleBuzz(game: Game, teamId: string, joinToken: string):
 
   game.currentQuestionState.answeringTeamId = teamId;
   game.currentQuestionState.attempts.push({
+    id: generateToken(),
     teamId,
     questionId: game.currentQuestionState.questionId,
     buzzedAt: now,
@@ -246,13 +247,23 @@ export async function handleBuzz(game: Game, teamId: string, joinToken: string):
   return ok();
 }
 
-export async function markCorrect(game: Game, hostToken: string): Promise<Result> {
+// Для уже начатых партий сохраняем возможность оценить старую попытку.
+function activeAttemptId(game: Game): string | undefined {
+  const qs = game.currentQuestionState;
+  if (!qs?.answeringTeamId || game.status !== "PLAYER_ANSWERING") return;
+  const attempt = qs.attempts[qs.attempts.length - 1];
+  if (!attempt || attempt.result || attempt.teamId !== qs.answeringTeamId) return;
+  return attempt.id ?? JSON.stringify([qs.openedAt, qs.questionId, attempt.teamId, attempt.buzzedAt]);
+}
+
+export async function markCorrect(game: Game, hostToken: string, attemptId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
   const qs = game.currentQuestionState;
   if (!qs) return err("Нет активного вопроса");
   if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+  if (!attemptId || activeAttemptId(game) !== attemptId) return err("Попытка уже завершена или изменилась");
 
   const team = game.teams.find((t) => t.id === qs.answeringTeamId);
   if (!team) return err("Команда не найдена");
@@ -285,13 +296,14 @@ export async function markCorrect(game: Game, hostToken: string): Promise<Result
   return ok();
 }
 
-export async function markWrong(game: Game, hostToken: string): Promise<Result> {
+export async function markWrong(game: Game, hostToken: string, attemptId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
   const qs = game.currentQuestionState;
   if (!qs) return err("Нет активного вопроса");
   if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+  if (!attemptId || activeAttemptId(game) !== attemptId) return err("Попытка уже завершена или изменилась");
 
   const team = game.teams.find((t) => t.id === qs.answeringTeamId);
   if (!team) return err("Команда не найдена");
@@ -460,10 +472,21 @@ function buildCurrentQuestion(game: Game) {
     themeTitle: theme.title,
     price: question.price,
     text: question.text,
-    answer: question.answer,
     media: question.media,
     answeringTeamId: qs.answeringTeamId,
     excludedTeamIds: qs.excludedTeamIds,
     deadline: qs.buzzerDeadline,
+    buzzerStartedAt: qs.buzzerStartedAt,
+    buzzedAt: qs.answeringTeamId ? qs.attempts[qs.attempts.length - 1]?.buzzedAt : undefined,
   };
+}
+
+export function getHostGameState(game: Game): PublicGameState {
+  const state = getPublicGameState(game);
+  const q = state.currentQuestion;
+  if (q) {
+    q.answer = game.allThemes.find(t => t.id === q.themeId)?.questions.find(item => item.id === q.id)?.answer;
+    q.attemptId = activeAttemptId(game);
+  }
+  return state;
 }

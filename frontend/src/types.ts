@@ -34,9 +34,12 @@ export type PublicGameState = {
     themeTitle: string;
     price: number;
     text: string;
-    answer: string;
+    answer?: string;
+    attemptId?: string;
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;
+    buzzerStartedAt?: number;
+    buzzedAt?: number;
   };
 };

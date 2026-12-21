@@ -7,6 +7,7 @@ import cors from "cors";
 import {
   createGame,
   getPublicGameState,
+  getHostGameState,
   joinTeam,
   reconnectTeam,
   setTeamDisconnected,
@@ -23,6 +24,7 @@ import {
   removeTeam,
   adjustScore,
 } from "./gameEngine";
+import { inGameOrder } from "./gameQueue";
 import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
 import { GameRecoveryService } from "./services/GameRecoveryService";
@@ -76,23 +78,45 @@ app.get("/api/games", async (_req, res) => {
   }
 });
 
-// DELETE /api/games/:gameId — удалить игру (только GAME_OVER)
-app.delete("/api/games/:gameId", async (req, res) => {
+// Все операции с содержимым игры требуют ключ именно этой партии.
+// Для загрузки проверяем права до запуска multer.
+const requireHost: express.RequestHandler = async (req, res, next) => {
+  const auth = req.get("authorization");
+  if (!auth) return res.status(401).json({ error: "Нужен ключ ведущего" });
+  try {
+    const game = await store.getGame(req.params.gameId);
+    if (!game || auth !== `Bearer ${game.hostToken}`) {
+      return res.status(403).json({ error: "Нет доступа к этой игре" });
+    }
+    res.set("Cache-Control", "no-store");
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+app.use("/api/games/:gameId", requireHost, uploadRouter);
+
+function writeGame(handler: (req: express.Request, res: express.Response) => Promise<unknown>): express.RequestHandler {
+  return (req, res, next) => {
+    inGameOrder(req.params.gameId, () => handler(req, res)).catch(next);
+  };
+}
+
+app.delete("/api/games/:gameId", writeGame(async (req, res) => {
   try {
     const { gameId } = req.params;
     await store.deleteGame(gameId);
+    clearBuzzerTimer(gameId);
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to delete game" });
   }
-});
-
-// POST /api/upload — загрузка медиафайла (multer, multipart/form-data)
-app.use("/api", uploadRouter);
+}));
 
 // PATCH /api/games/:gameId/questions/:questionId/media
 // Привязывает уже загруженный файл к конкретному вопросу в игре.
-app.patch("/api/games/:gameId/questions/:questionId/media", async (req, res) => {
+app.patch("/api/games/:gameId/questions/:questionId/media", writeGame(async (req, res) => {
   const { gameId, questionId } = req.params;
   const { mediaType, mediaUrl } = req.body as { mediaType?: string; mediaUrl?: string };
 
@@ -122,7 +146,7 @@ app.patch("/api/games/:gameId/questions/:questionId/media", async (req, res) => 
   } catch (e) {
     return res.status(500).json({ error: (e as Error).message });
   }
-});
+}));
 
 // ── Editor routes ─────────────────────────────────────────────────────────────
 
@@ -160,7 +184,7 @@ app.get("/api/games/:gameId/editor", async (req, res) => {
   }
 });
 
-app.put("/api/games/:gameId/editor", async (req, res) => {
+app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
   try {
     const { gameId } = req.params;
     const game = await store.getGame(gameId);
@@ -177,7 +201,7 @@ app.put("/api/games/:gameId/editor", async (req, res) => {
   } catch {
     return res.status(500).json({ error: "Internal server error" });
   }
-});
+}));
 
 // socketId → { gameId, teamId } — для обработки disconnect
 const socketTeamMap = new Map<string, { gameId: string; teamId: string }>();
@@ -186,7 +210,9 @@ const socketTeamMap = new Map<string, { gameId: string; teamId: string }>();
 const questionTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function broadcastGameState(game: Game) {
-  io.to(`game:${game.id}`).emit("game:state", getPublicGameState(game));
+  const hostRoom = `host:${game.id}`;
+  io.to(`game:${game.id}`).except(hostRoom).emit("game:state", getPublicGameState(game));
+  io.to(hostRoom).emit("game:state", getHostGameState(game));
 }
 
 function startBuzzerTimer(gameId: string, deadline: number) {
@@ -194,16 +220,16 @@ function startBuzzerTimer(gameId: string, deadline: number) {
   if (existing) clearTimeout(existing);
 
   const remaining = deadline - Date.now();
-  if (remaining <= 0) return;
 
-  const timer = setTimeout(async () => {
+  const timer = setTimeout(() => inGameOrder(gameId, async () => {
+    if (questionTimers.get(gameId) !== timer) return;
     questionTimers.delete(gameId);
     const game = await store.getGame(gameId);
     if (!game || game.status !== "BUZZER_OPEN") return;
     console.log(`[timer] question burned by timeout in game ${gameId}`);
     await burnQuestion(game);
     broadcastGameState(game);
-  }, remaining);
+  }).catch((error) => console.error("[timer]", error)), Math.max(0, remaining));
 
   questionTimers.set(gameId, timer);
 }
@@ -216,11 +242,26 @@ function clearBuzzerTimer(gameId: string) {
 io.on("connection", (socket) => {
   console.log(`[socket] connected: ${socket.id}`);
 
+  function onGame<P extends { gameId: string }, A extends unknown[]>(
+    event: string, handler: (payload: P, ...args: A) => Promise<void>
+  ) {
+    socket.on(event, (payload: P, ...args: A) => {
+      if (typeof payload?.gameId !== "string") {
+        socket.emit("error", { code: "INVALID_GAME", message: "Не указан код игры" });
+        return;
+      }
+      inGameOrder(payload.gameId, () => handler(payload, ...args)).catch((error) => {
+        console.error("[game]", error);
+        socket.emit("error", { code: "GAME_ERROR", message: "Не удалось выполнить действие" });
+      });
+    });
+  }
+
   // ── Ведущий ──────────────────────────────────────────────────────────────
 
   socket.on("host:createGame", async (_payload, callback) => {
     const game = await createGame();
-    socket.join(`game:${game.id}`);
+    socket.join([`game:${game.id}`, `host:${game.id}`]);
     console.log(`[host] created game ${game.id}`);
     if (typeof callback === "function") {
       callback({ gameId: game.id, hostToken: game.hostToken });
@@ -228,18 +269,18 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:joinGame", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:joinGame", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game || game.hostToken !== payload.hostToken) {
       socket.emit("error", { code: "UNAUTHORIZED", message: "Неверный hostToken" });
       return;
     }
-    socket.join(`game:${game.id}`);
+    socket.join([`game:${game.id}`, `host:${game.id}`]);
     console.log(`[host] rejoined game ${game.id}`);
-    socket.emit("game:state", getPublicGameState(game));
+    socket.emit("game:state", getHostGameState(game));
   });
 
-  socket.on("host:startGame", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:startGame", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await startGame(game, payload.hostToken);
@@ -248,7 +289,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:selectThemes", async (payload: { gameId: string; hostToken: string; themeIds: string[] }) => {
+  onGame("host:selectThemes", async (payload: { gameId: string; hostToken: string; themeIds: string[] }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await selectThemes(game, payload.hostToken, payload.themeIds);
@@ -256,7 +297,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:startRound", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:startRound", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await startRound(game, payload.hostToken);
@@ -265,7 +306,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:openQuestion", async (payload: { gameId: string; hostToken: string; questionId: string }) => {
+  onGame("host:openQuestion", async (payload: { gameId: string; hostToken: string; questionId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await openQuestion(game, payload.hostToken, payload.questionId);
@@ -277,7 +318,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:removeTeam", async (payload: { gameId: string; hostToken: string; teamId: string }) => {
+  onGame("host:removeTeam", async (payload: { gameId: string; hostToken: string; teamId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await removeTeam(game, payload.hostToken, payload.teamId);
@@ -286,7 +327,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:adjustScore", async (payload: { gameId: string; hostToken: string; teamId: string; delta: number }) => {
+  onGame("host:adjustScore", async (payload: { gameId: string; hostToken: string; teamId: string; delta: number }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await adjustScore(game, payload.hostToken, payload.teamId, payload.delta);
@@ -295,7 +336,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:closeQuestion", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:closeQuestion", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await closeQuestion(game, payload.hostToken);
@@ -305,7 +346,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:nextRound", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:nextRound", async (payload: { gameId: string; hostToken: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
     const result = await nextRound(game, payload.hostToken);
@@ -314,20 +355,20 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  socket.on("host:markCorrect", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:markCorrect", async (payload: { gameId: string; hostToken: string; attemptId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = await markCorrect(game, payload.hostToken);
+    const result = await markCorrect(game, payload.hostToken, payload.attemptId);
     if (!result.ok) { socket.emit("error", { code: "MARK_FAILED", message: result.error }); return; }
     clearBuzzerTimer(game.id);
     console.log(`[host] marked CORRECT in game ${game.id}`);
     broadcastGameState(game);
   });
 
-  socket.on("host:markWrong", async (payload: { gameId: string; hostToken: string }) => {
+  onGame("host:markWrong", async (payload: { gameId: string; hostToken: string; attemptId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    const result = await markWrong(game, payload.hostToken);
+    const result = await markWrong(game, payload.hostToken, payload.attemptId);
     if (!result.ok) { socket.emit("error", { code: "MARK_FAILED", message: result.error }); return; }
     if (game.status === "BUZZER_OPEN" && game.currentQuestionState?.buzzerDeadline) {
       startBuzzerTimer(game.id, game.currentQuestionState.buzzerDeadline);
@@ -338,7 +379,7 @@ io.on("connection", (socket) => {
 
   // ── Общий экран ──────────────────────────────────────────────────────────
 
-  socket.on("display:join", async (payload: { gameId: string }) => {
+  onGame("display:join", async (payload: { gameId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) {
       socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" });
@@ -351,7 +392,7 @@ io.on("connection", (socket) => {
 
   // ── Игрок ────────────────────────────────────────────────────────────────
 
-  socket.on(
+  onGame(
     "player:join",
     async (
       payload: { gameId: string; teamName: string; existingTeamId?: string; joinToken?: string },
@@ -385,7 +426,7 @@ io.on("connection", (socket) => {
     }
   );
 
-  socket.on(
+  onGame(
     "player:buzz",
     async (payload: { gameId: string; teamId: string; joinToken: string }) => {
       const game = await store.getGame(payload.gameId);
@@ -406,13 +447,15 @@ io.on("connection", (socket) => {
   socket.on("disconnect", async () => {
     const info = socketTeamMap.get(socket.id);
     if (info) {
-      const game = await store.getGame(info.gameId);
-      if (game) {
-        await setTeamDisconnected(game, socket.id);
-        broadcastGameState(game);
-        console.log(`[player] disconnected from game ${info.gameId}`);
-      }
       socketTeamMap.delete(socket.id);
+      await inGameOrder(info.gameId, async () => {
+        const game = await store.getGame(info.gameId);
+        if (game) {
+          await setTeamDisconnected(game, socket.id);
+          broadcastGameState(game);
+          console.log(`[player] disconnected from game ${info.gameId}`);
+        }
+      }).catch((error) => console.error("[disconnect]", error));
     }
     console.log(`[socket] disconnected: ${socket.id}`);
   });
@@ -425,11 +468,14 @@ const gameRecoveryService = new GameRecoveryService(
   burnQuestion
 );
 
-httpServer.listen(PORT, () => {
+httpServer.listen(Number(PORT), () => {
+  const address = httpServer.address();
+  if (!address || typeof address === "string") throw new Error("Нет TCP-адреса сервера");
+  const ready = () => console.log(`[server] Backend running on http://localhost:${address.port}`);
   gameRecoveryService.recoverGames()
-    .then(() => console.log(`[server] Backend running on http://localhost:${PORT}`))
+    .then(ready)
     .catch((err) => {
       console.error("[recovery] Error during game recovery:", err);
-      console.log(`[server] Backend running on http://localhost:${PORT}`);
+      ready();
     });
 });
