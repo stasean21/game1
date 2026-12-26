@@ -32,6 +32,7 @@ const states = {
   sending: ["Отправка", "wait", "gray"],
   mine: ["Ваш ответ", "check", "green"],
   locked: ["Отвечает соперник", "lock", "gray"],
+  reserved: ["Вопрос соперника","lock","gray"],
   excluded: ["Уже отвечали", "lock", "gray"],
   expired: ["Время вышло", "clock", "gray"],
   offline: ["Нет связи", "off", "gray"],
@@ -53,6 +54,7 @@ function getButton(game: PublicGameState, teamId: string, connection: Connection
   if (game.status === "ANSWER_REVEALED") return "revealed";
   if (game.status === "PLAYER_ANSWERING") return q.answeringTeamId === teamId ? "mine" : "locked";
   if (game.status !== "BUZZER_OPEN") return "waiting";
+  if(q.leader && q.leader!==teamId)return "reserved";
   if (q.excludedTeamIds.includes(teamId)) return "excluded";
   if (sending) return "sending";
   return seconds ? "ready" : "expired";

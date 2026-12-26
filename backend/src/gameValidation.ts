@@ -1,6 +1,20 @@
 import { createHash } from "node:crypto";
 import type { Game, Theme } from "./types";
 
+export const modes = new Map<string,import("./types").QuestionType>([
+  ["Обычный","NORMAL"],["Аукцион","AUCTION"],["Кот в мешке","BAG"],["Блиц","BLITZ"],["Ва-банк","BANK"]
+]);
+export function extras(q: import("./types").Extras) {
+  const {difficulty,aliases,hint,explanation,text2,answer2,text3,answer3}=q;
+  return {difficulty,aliases,hint,explanation,text2,answer2,text3,answer3};
+}
+export function checkExtras(q: import("./types").Extras, blitz:boolean) {
+  for (const [k,v] of Object.entries(extras(q))) {
+    if (v !== undefined && (typeof v !== "string" || v.length > (k.startsWith("answer") ? 240 : 500))) return "Проверьте дополнительные поля";
+  }
+  if (q.difficulty && !["Лёгкая","Средняя","Сложная"].includes(q.difficulty)) return "Неизвестная сложность";
+  if (blitz && ![q.text2,q.text3,q.answer2,q.answer3].every(nonempty)) return "Заполните все три вопроса блица и ответы";
+}
 const MAX_SCORE = 2 ** 31 - 1; // Prisma Int
 
 function nonempty(value: unknown): value is string {
@@ -38,6 +52,8 @@ export function validateEditorThemes(themes: unknown, draft = false): string | n
       if (q.themeId !== theme.id) return `${field}: неверная привязка к теме`;
       if (!validText(q.text)) return `${field}: укажите текст`;
       if (!validText(q.answer)) return `${field}: укажите ответ`;
+      const extraError=checkExtras(q,!draft && q.type==="BLITZ");
+      if(extraError) return field + ". " + extraError;
       if (q.status !== "AVAILABLE") return `${field}: вопрос должен быть доступен`;
       if (!Number.isSafeInteger(q.price) || q.price <= 0 || q.price > MAX_SCORE) {
         return `${field}: укажите целую цену от 1 до ${MAX_SCORE}`;
@@ -64,7 +80,7 @@ export function validateStart(game: Game, revision?: string): string | null {
   // Запасные темы не участвуют одновременно. Проверяем самый дорогой
   // возможный набор, чтобы результат игры помещался в поле счёта.
   const possibleScore = allThemes
-    .map(t => t.questions.reduce((total, q) => total + q.price, 0))
+    .map(t => t.questions.reduce((total, q) => total + q.price * (q.type==="BLITZ" ? 3 : 1), 0))
     .sort((a, b) => b - a)
     .slice(0, roundsCount * themesPerRound)
     .reduce((total, price) => total + price, 0);

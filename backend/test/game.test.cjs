@@ -352,6 +352,47 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
       const opened = await act("openQuestion", "BUZZER_OPEN", { questionId: q.id });
       assert.equal(opened.currentQuestion.text, q.text);
       const next = index < 24 ? "ROUND_BOARD" : round === 3 ? "GAME_OVER" : "ROUND_BREAK";
+      if (round === 1 && index === 2) {
+        const file = new FormData();
+        file.append("file",new Blob(["media fixture"],{type:"audio/wav"}),"test.wav");
+        const response = await fetch(server.origin+api+"/upload",{method:"POST",headers,body:file});
+        assert.equal(response.status,201);
+        const audio = await response.json();
+        const patch = (id, body) => fetch(server.origin+api+"/questions/"+id+"/media",{
+          method:"PATCH", headers:{...headers,"Content-Type":"application/json"},
+          body:JSON.stringify({...body,live:true}),
+        });
+        assert.equal((await patch("q0-0",audio)).status,409);
+        assert.equal((await patch(q.id,{...audio,mediaType:"video"})).status,400);
+        const updates=Promise.all([display,host, ...players.map(p=>p.socket)].map(state));
+        assert.equal((await patch(q.id,audio)).status,200);
+        const [screen,privateState,...publicStates]=await updates;
+        checkPublic(screen);
+        publicStates.forEach(checkPublic);
+        assert.equal(privateState.currentQuestion.answer,q.answer);
+        for (const snapshot of [screen,privateState,...publicStates]) {
+          assert.equal(snapshot.currentQuestion.media.url,audio.mediaUrl);
+          assert.equal(snapshot.currentQuestion.deadline,opened.currentQuestion.deadline);
+        }
+        const target = {gameId,questionId:q.id,url:audio.mediaUrl};
+        await rejectedCommand("playMedia",{...target,hostToken:foreign.hostToken},"UNAUTHORIZED");
+        await rejectedCommand("pauseMedia",{...target,url:"/uploads/old.wav"},"MEDIA_CHANGED");
+        let leaked=false;
+        players[0].socket.once("media:play",()=>{leaked=true});
+        for (const [command,status] of [["play","playing"],["pause","paused"]]) {
+          const message=once(display,"media:"+command,{signal:AbortSignal.timeout(timeout)});
+          host.emit("host:"+command+"Media",{...credentials,...target});
+          assert.deepEqual((await message)[0],target);
+          const feedback=once(host,"media:status",{signal:AbortSignal.timeout(timeout)});
+          display.emit("media:status",{...target,status});
+          assert.equal((await feedback)[0].status,status);
+        }
+        const replaced=Promise.all([display,host,...players.map(p=>p.socket)].map(state));
+        assert.equal((await patch(q.id,attachment)).status,200);
+        for(const s of await replaced)assert.equal(s.currentQuestion.media.type,"image");
+        await rejectedCommand("playMedia",target,"MEDIA_CHANGED");
+        assert.equal(leaked,false);
+      }
       if (round === 1 && index === 1) {
         const snapshots = Promise.all([display, host, ...players.map(p => p.socket)].map(state));
         const controller = new AbortController();
@@ -475,6 +516,89 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     [0, 0],
   );
   assert.equal(saved.availableThemes.length, 5);
+  await t.test("Личные пакеты, проверка версии и независимые партии", async () => {
+    const another = await register("second@example.org", "login");
+    async function send(path, method, data, status, cookie = Cookie) {
+      const response = await fetch(server.origin + "/api/packs" + path, {
+        method, headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const result = await response.json();
+      assert.equal(response.status, status, JSON.stringify(result).slice(0,200));
+      return result;
+    }
+    const topics = themes().slice(0,15).map(t => ({
+      name:t.title,
+      items:t.questions.map(({text,answer,price})=>({text,answer,price,type:"Обычный"}))
+    }));
+    topics[0].items[0].answer = "";
+    await send("", "GET", undefined, 401, "");
+    const pack = await send("", "POST", {title:"Квиз",topics},201);
+    const path = "/" + pack.id;
+    const launch = () => ({revision:pack.revision,title:"Вечер"});
+    assert.equal((await send("", "GET", undefined,200,another)).packs.length,0);
+    await send(path,"PUT",pack,404,another);
+    await send(path+"/games","POST",launch(),404,another);
+    await send(path+"/games","POST",launch(),400);
+    const first = pack.topics[0].items[0];
+    first.answer = "Париж";
+    first.price = 150;
+    await send(path,"PUT",pack,400);
+    first.price = 200;
+    await send(path,"PUT",pack,400);
+    first.price = 600;
+    first.type = "Суперблиц";
+    const update = async () => {
+      const saved = await send(path,"PUT",pack,200);
+      await send(path,"PUT",pack,409);
+      pack.revision = saved.revision;
+    };
+    await update();
+    await send(path+"/games","POST",launch(),400);
+    first.type = "Обычный";
+    first.media = {type:"image",url:"/uploads/123_deadbeef.png"};
+    await update();
+    await send(path+"/games","POST",launch(),400);
+    delete first.media;
+    pack.favorite = true;
+    await update();
+    const a = await send(path+"/games","POST",launch(),201);
+    first.answer = "Лондон";
+    await update();
+    const b = await send(path+"/games","POST",launch(),201);
+    const list = (await send("", "GET",undefined,200)).packs;
+    assert.equal(list[0].favorite,true);
+    assert.equal(list[0].games.length,2);
+    assert.equal(list[0].games[0].hostToken,undefined);
+    assert.notEqual(a.id,b.id);
+    const load = async ({id})=>{
+      const g = await db.game.findUniqueOrThrow({where:{id},include:{teams:true,scoreEvents:true}});
+      assert.equal(g.status,"LOBBY");
+      assert.deepEqual(g.teams,[]);
+      assert.deepEqual(g.scoreEvents,[]);
+      assert.equal(g.historyJson,"[]");
+      return JSON.parse(g.allThemesJson)[0].questions[0];
+    };
+    const [qa,qb]=await Promise.all([load(a),load(b)]);
+    assert.notEqual(qa.id,qb.id);
+    assert.equal(qa.answer,"Париж");
+    assert.equal(qb.answer,"Лондон");
+    assert.equal(qa.price,600);
+    const classic = themes().map(t => ({
+      name:t.title,
+      items:t.questions.map(({text,answer,price})=>({text,answer,price,type:"Обычный"}))
+    }));
+    const payload={title:"Классика", topics:classic};
+    await send("/preview","POST",{...payload,topics:classic.slice(0,19)},400);
+    classic[19].items[4].price=600;
+    await send("/preview","POST",payload,400);
+    classic[19].items[4].price=500;
+    const complete=await send("", "POST",payload,201);
+    const launched=await send("/"+complete.id+"/games","POST",{title:"Игра",revision:complete.revision},201);
+    const game=await db.game.findUniqueOrThrow({where:{id:launched.id}});
+    assert.equal(JSON.parse(game.allThemesJson).length,20);
+    assert.deepEqual(JSON.parse(game.roundPricesJson)[3],[300,600,900,1200,1500]);
+  });
   assert.equal(await db.scoreEvent.count(), 12);
 });
 
@@ -628,4 +752,136 @@ test("Черновик разрешает пустой текст, но сохр
   q.price = 100;
   q.themeId = "other";
   assert.match(validateEditorThemes(draft,true),/привязка/);
+});
+
+const engine = require("../dist/gameEngine");
+async function specialFixture(t, type) {
+  t.mock.method(persistenceService, "saveGame", async () => {});
+  const q = { type, id:"q", themeId:"t", price:100, status:"AVAILABLE", text:"Q1",answer:"A1",
+    hint:"Hint",aliases:"Alt",explanation:"Why",text2:"Q2",answer2:"A2",text3:"Q3",answer3:"A3",
+    media:{type:"image",url:"/uploads/1_12345678.png"} };
+  const game = {id:"game", status:"ROUND_BOARD", currentRound:1, hostToken:"host",
+    teams:["a","b","c"].map(id=>({id,name:id,score:500,joinToken:id})),
+    settings:defaultSettings, scoreEvents:[], usedThemeIds:["t"], selectedThemeIdsByRound:{1:["t"]},
+    allThemes:[{id:"t",title:"Test",questions:[q]}]};
+  assert.ok((await engine.openQuestion(game,"host","q")).ok);
+  return game;
+}
+const command = (g,cmd,teamId,amount,from,turn=g.currentQuestionState.turn??0) =>
+  engine.specialAction(g,"host",{command:cmd,questionId:"q",teamId,amount,from,turn});
+const publicQ = g=>engine.getPublicGameState(g).currentQuestion;
+test("Аукцион скрывает вопрос, соблюдает шаг, пас и исключительное право ответа", async t=>{
+  const g=await specialFixture(t,"AUCTION");
+  assert.equal(publicQ(g).deadline,undefined);
+  assert.equal(publicQ(g).media,undefined);
+  assert.equal(publicQ(g).text,"Аукцион");
+  assert.equal((await handleBuzz(g,"b","b")).ok,false);
+  for (const price of [0,150,600]) assert.equal((await command(g,"bid","a",price)).ok,false);
+  assert.ok((await command(g,"bid","a",200)).ok);
+  assert.equal((await command(g,"bid","b",300,undefined,0)).ok,false);
+  assert.equal((await command(g,"award")).ok,false);
+  assert.ok((await command(g,"pass","c")).ok);
+  assert.equal((await command(g,"bid","c",300)).ok,false);
+  assert.ok((await command(g,"bid","b",400)).ok);
+  assert.ok((await command(g,"pass","a")).ok);
+  const resumed=JSON.parse(JSON.stringify(g));
+  assert.ok((await command(resumed,"award")).ok);
+  assert.equal(publicQ(resumed).price,400);
+  assert.equal(publicQ(resumed).hint,undefined);
+  assert.equal(publicQ(resumed).aliases,undefined);
+  assert.equal(publicQ(resumed).explanation,undefined);
+  assert.equal(engine.getHostGameState(resumed).currentQuestion.aliases,"Alt");
+  assert.ok((await command(resumed,"hint")).ok);
+  assert.equal(publicQ(resumed).hint,"Hint");
+  assert.equal((await handleBuzz(resumed,"a","a")).ok,false);
+  assert.ok((await handleBuzz(resumed,"b","b")).ok);
+  const id=resumed.currentQuestionState.attempts[0].id;
+  assert.ok((await markWrong(resumed,"host",id)).ok);
+  assert.equal((await markWrong(resumed,"host",id)).ok,false);
+  assert.equal(resumed.teams[1].score,100);
+  assert.equal(resumed.status,"ANSWER_RESULT");
+  assert.ok((await engine.reviewQuestion(resumed,"host","q","showAnswer")).ok);
+  assert.equal(publicQ(resumed).explanation,"Why");
+});
+test("Кот в мешке можно передать только другой команде",async t=>{
+  const g=await specialFixture(t,"BAG");
+  assert.equal((await command(g,"transfer","a",undefined,"a")).ok,false);
+  assert.ok((await command(g,"transfer","b",undefined,"a")).ok);
+  assert.equal((await handleBuzz(g,"c","c")).ok,false);
+  assert.ok((await handleBuzz(g,"b","b")).ok);
+});
+test("Ва-банк фиксирует ставку, при нуле и минусе действует номинал",async t=>{
+  const base=await specialFixture(t,"BANK");
+  for(const score of [500,0,-200]){
+    const g=structuredClone(base);
+    g.teams[0].score=score;
+    assert.ok((await command(g,"risk","a")).ok);
+    assert.ok((await handleBuzz(g,"a","a")).ok);
+    const id=g.currentQuestionState.attempts[0].id;
+    assert.ok((await engine.markCorrect(g,"host",id)).ok);
+    assert.equal((await engine.markCorrect(g,"host",id)).ok,false);
+    assert.equal(g.teams[0].score,score+(score>0?score:100));
+  }
+});
+test("Блиц открывает три таймера с отдельными попытками и итогом",async t=>{
+  const g=await specialFixture(t,"BLITZ");
+  for(let stage=1;stage<=3;stage++){
+    const q=publicQ(g);
+    assert.equal(q.deadline-q.buzzerStartedAt,10000);
+    assert.equal(q.text,"Q"+stage);
+    assert.ok((await handleBuzz(g,"a","a")).ok);
+    assert.ok((await engine.markCorrect(g,"host",g.currentQuestionState.attempts[0].id)).ok);
+    assert.equal((await engine.reviewQuestion(g,"host","q","finishQuestion",stage)).ok,false);
+    assert.ok((await engine.reviewQuestion(g,"host","q","showAnswer",stage)).ok);
+    assert.equal(publicQ(g).answer,"A"+stage);
+    if(stage===3)assert.equal(publicQ(g).totals[0].delta,300);
+    assert.ok((await engine.reviewQuestion(g,"host","q","finishQuestion",stage)).ok);
+    assert.equal((await engine.reviewQuestion(g,"host","q","closeQuestion",stage)).ok,false);
+  }
+  assert.equal(g.status,"ROUND_BREAK");
+  assert.equal(g.history.length,3);
+});
+test("Тайм-аут списывает ставку один раз, пропуск не меняет счёт",async t=>{
+  const g=await specialFixture(t,"BANK");
+  assert.ok((await command(g,"risk","a")).ok);
+  const skip=structuredClone(g);
+  await engine.burnQuestion(g);
+  await engine.burnQuestion(g);
+  assert.equal(g.teams[0].score,0);
+  assert.equal(g.scoreEvents.length,1);
+  assert.equal(g.history.length,1);
+  assert.equal(g.scoreEvents[0].reason,"STAKE_TIMEOUT");
+  assert.ok((await engine.reviewQuestion(skip,"host","q","closeQuestion")).ok);
+  assert.equal(skip.teams[0].score,500);
+});
+
+test("Классика · любые пять тем из 20, цены определяются раундом, пять тем остаются", async t=>{
+  t.mock.method(require("../dist/store").store, "createGame", async()=>{});
+  t.mock.method(persistenceService, "saveGame", async()=>{});
+  const g=await engine.createGame("Тест",themes(),"owner","pack");
+  const key=g.hostToken;
+  g.teams=[{id:"a",score:0,joinToken:"a"}];
+  assert.ok((await engine.startGame(g,key)).ok);
+  for(const round of [1,2,3]){
+    const state=engine.getPublicGameState(g);
+    assert.equal(state.currentRoundThemes.length,0);
+    assert.equal(state.availableThemes.length,25-5*round);
+    const ids=state.availableThemes.slice(-5).map(t=>t.id);
+    assert.ok((await engine.selectThemes(g,key,ids)).ok);
+    assert.ok((await engine.startRound(g,key)).ok);
+    for(const theme of engine.getPublicGameState(g).currentRoundThemes){
+      assert.deepEqual(theme.questions.map(q=>q.price),[1,2,3,4,5].map(i=>round*100*i));
+      for(const q of theme.questions){
+        assert.ok((await engine.openQuestion(g,key,q.id)).ok);
+        assert.ok((await handleBuzz(g,"a","a")).ok);
+        assert.ok((await engine.markCorrect(g,key,g.currentQuestionState.attempts[0].id)).ok);
+        assert.ok((await engine.reviewQuestion(g,key,q.id,"showAnswer")).ok);
+        assert.ok((await engine.reviewQuestion(g,key,q.id,"finishQuestion")).ok);
+      }
+    }
+    if(round<3)assert.ok((await engine.nextRound(g,key)).ok);
+  }
+  assert.equal(g.teams[0].score,45000);
+  assert.equal(engine.getPublicGameState(g).availableThemes.length,5);
+  assert.equal(g.history.length,75);
 });

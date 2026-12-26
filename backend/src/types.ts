@@ -12,14 +12,24 @@ export type GameStatus =
 
 export type QuestionStatus = "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED";
 
-export type QuestionType = "NORMAL" | "BAG" | "AUCTION";
+export type QuestionType = "NORMAL" | "BAG" | "AUCTION" | "BANK" | "BLITZ";
+export type Extras = {
+  difficulty?: string;
+  aliases?: string;
+  hint?: string;
+  explanation?: string;
+  text2?: string;
+  answer2?: string;
+  text3?: string;
+  answer3?: string;
+};
 
 export type QuestionMedia = {
   type: "image" | "audio" | "video";
   url: string;
 };
 
-export type Question = {
+export type Question = Extras & {
   id: string;
   themeId: string;
   price: number;
@@ -62,6 +72,12 @@ export type AnswerAttempt = {
 };
 
 export type CurrentQuestionState = {
+  stake?: number;
+  leader?: string;
+  passed?: string[];
+  turn?: number;
+  stage?: number;
+  hintVisible?: boolean;
   questionId: string;
   themeId: string;
   openedAt: number;
@@ -79,7 +95,7 @@ export type ScoreEvent = {
   teamId: string;
   round?: number;
   delta: number;
-  reason: "CORRECT_ANSWER" | "WRONG_ANSWER" | "MANUAL_ADJUSTMENT";
+  reason: "CORRECT_ANSWER" | "WRONG_ANSWER" | "STAKE_TIMEOUT" | "MANUAL_ADJUSTMENT";
   questionId?: string;
   createdAt: number;
 };
@@ -103,6 +119,7 @@ export type QuestionLog = Pick<CurrentQuestionState, "questionId" | "openedAt" |
 };
 
 export type Game = {
+  packId?: string;
   ownerId?: string;
   startedAt?: number;
   finishedAt?: number;
@@ -150,6 +167,17 @@ export type PublicGameState = {
   roundsCount: number;
   recentAnswers?: { teamId: string; delta: number }[];
   currentQuestion?: {
+    mode?: string;
+    difficulty?: string;
+    aliases?: string;
+    hint?: string;
+    explanation?: string;
+    hintVisible?: boolean;
+    stage?: number;
+    totals?: {name:string; delta:number}[];
+    leader?: string;
+    passed?: string[];
+    turn?: number;
     outcome?: "correct" | "missed" | "timeout" | "skip";
     id: string;
     themeId: string;

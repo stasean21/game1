@@ -29,16 +29,18 @@ generator client {
 //   roundPricesJson            ← Game.settings.roundPrices: Record<number, number[]>
 
 model Game {
+  packId       String?
+  pack         QuestionPack? @relation(fields: [packId], references: [id], onDelete: SetNull)
   ownerId      String?
-  owner        Organizer? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner        Organizer?    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   startedAt    BigInt?
   finishedAt   BigInt?
-  historyJson  String     @default("[]")
-  title        String     @default("")
-  id           String     @id
+  historyJson  String        @default("[]")
+  title        String        @default("")
+  id           String        @id
   hostToken    String
-  status       String     @default("LOBBY")
-  currentRound Int        @default(1)
+  status       String        @default("LOBBY")
+  currentRound Int           @default(1)
   createdAt    BigInt // Date.now() — Unix ms
   updatedAt    BigInt // Date.now() — Unix ms
 
@@ -70,6 +72,7 @@ model Game {
   teams       Team[]
   scoreEvents ScoreEvent[]
 
+  @@index([packId])
   @@index([ownerId])
 }
 
@@ -130,8 +133,9 @@ model ScoreEvent {
 }
 
 model Organizer {
-  id       String    @id @default(uuid())
-  email    String    @unique
+  packs    QuestionPack[]
+  id       String         @id @default(uuid())
+  email    String         @unique
   name     String
   password String
   sessions Session[]
@@ -145,4 +149,19 @@ model Session {
   expiresAt   BigInt
 
   @@index([organizerId])
+}
+
+model QuestionPack {
+  id         String    @id @default(uuid())
+  ownerId    String
+  owner      Organizer @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  title      String
+  cover      Int
+  favorite   Boolean   @default(false)
+  revision   Int       @default(1)
+  topicsJson String
+  updatedAt  DateTime  @updatedAt
+  games      Game[]
+
+  @@index([ownerId, updatedAt])
 }

@@ -50,7 +50,7 @@ const original = sections.flatMap((s) =>
   }),
 );
 const additions = chapters.flatMap((c, i) =>
-  c.tasks.map(([title, detail, next, priority, version, completedSource], j) => ({
+  c.tasks.map(([title, detail, next, priority, version, completedSource, partial], j) => ({
     chapter: i + 1,
     id: "R" + (i + 1) + "-" + (j + 1),
     version: version ?? c.version,
@@ -59,7 +59,7 @@ const additions = chapters.flatMap((c, i) =>
     next,
     priority: priority ?? "",
     intro: c.goal,
-    status: completedSource ? "Готово" : "В планах",
+    status: partial ? "Частично" : completedSource ? "Готово" : "В планах",
     source: completedSource ?? "",
     legacy: "",
   })),

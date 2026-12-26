@@ -897,3 +897,28 @@ body:has(.live-host, .audience) {
     font-size: min(3vw, 4.6vh);
   }
 }
+.live-host .special {
+ display:grid; gap:12px; margin-bottom:16px;
+ form {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ form b {flex:1;overflow-wrap:anywhere}
+ select,input {padding:10px;border:0;border-radius:12px;background:#eff3f9;color:#161922;font:inherit}
+ input {width:105px}
+}
+.questionNote {display:flex;gap:10px;justify-content:center;flex-wrap:wrap;color:#1766c4;font-size:clamp(16px,1.5vw,36px);overflow-wrap:anywhere}
+.live-host .questionNote {justify-content:start;font-size:17px}
+.questionNote:not(:empty) {margin:14px 0}
+.live-host .screenControls {
+  margin-bottom: 20px;
+  .row { flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  button { margin: 0; }
+  small { display: block; margin-top: 10px; font-size: 15px; }
+}
+.audience .screenStart {
+  background: #076bef;
+  color: white;
+  border: none;
+  padding: 0.8em 1.15em;
+  border-radius: 0.8em;
+  font: 600 clamp(16px,1.6vw,32px) system-ui;
+  cursor: pointer;
+}

@@ -37,6 +37,17 @@ export type PublicGameState = {
   roundsCount: number;
   recentAnswers?: { teamId: string; delta: number }[];
   currentQuestion?: {
+    mode?: string;
+    difficulty?: string;
+    aliases?: string;
+    hint?: string;
+    explanation?: string;
+    hintVisible?: boolean;
+    stage?: number;
+    totals?: {name:string; delta:number}[];
+    leader?: string;
+    passed?: string[];
+    turn?: number;
     outcome?: "correct" | "missed" | "timeout" | "skip";
     id: string;
     themeId: string;

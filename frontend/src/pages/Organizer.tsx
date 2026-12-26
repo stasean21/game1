@@ -271,6 +271,46 @@ function Claim() {
     </details>
   );
 }
+export function CabinetHeader({
+  user,
+  logout,
+  page,
+  navigate,
+}: {
+  user: { name: string; email: string };
+  logout: () => void;
+  page: number;
+  navigate: (i: number) => void;
+}) {
+  return (
+    <header>
+      <nav>
+        <div className="row">
+          <span className="mark">
+            <Icon i={0} />
+          </span>
+          <strong>Своя игра</strong>
+        </div>
+        <Tabs
+          nav
+          names={["Обзор", "Мои игры", "Библиотека", "Аналитика"]}
+          value={page}
+          change={navigate}
+        />
+        <div className="row">
+          <small className="account" title={user.email}>
+            {user.name}
+          </small>
+          <span className="avatar" title={user.email}>
+            {user.name[0].toUpperCase()}
+          </span>
+          <button onClick={logout}>Выйти</button>
+        </div>
+      </nav>
+    </header>
+  );
+}
+
 export function Organizer({
   user,
   logout,
@@ -280,7 +320,13 @@ export function Organizer({
 }) {
   const [games, set] = useState<Game[]>();
   const [failed, fail] = useState(false);
-  const [page, go] = useState(location.search === "?history" ? 1 : 0);
+  const [page, go] = useState(
+    location.search === "?history"
+      ? 1
+      : location.search === "?analytics"
+        ? 2
+        : 0,
+  );
   const [period, choose] = useState(1);
   const [filter, status] = useState(0);
   const [search, query] = useState("");
@@ -390,31 +436,14 @@ export function Organizer({
   }
   return (
     <>
-      <header>
-        <nav>
-          <div className="row">
-            <span className="mark">
-              <Icon i={0} />
-            </span>
-            <strong>Своя игра</strong>
-          </div>
-          <Tabs
-            nav
-            names={["Обзор", "Мои игры", "Аналитика"]}
-            value={page}
-            change={navigate}
-          />
-          <div className="row">
-            <small className="account" title={user.email}>
-              {user.name}
-            </small>
-            <span className="avatar" title={user.email}>
-              {user.name[0].toUpperCase()}
-            </span>
-            <button onClick={logout}>Выйти</button>
-          </div>
-        </nav>
-      </header>
+      <CabinetHeader
+        user={user}
+        logout={logout}
+        page={page === 2 ? 3 : page}
+        navigate={(i) =>
+          i === 2 ? location.assign("/library") : navigate(i === 3 ? 2 : i)
+        }
+      />
       <main>
         <div className="row top">
           <div>

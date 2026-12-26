@@ -1,4 +1,4 @@
-import {hostKeys} from "../hostKeys";
+import { hostKeys } from "../hostKeys";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { PublicGameState, QuestionMedia } from "../types";
@@ -144,7 +144,13 @@ function Header({ children }: { children: ReactNode }) {
     <header>
       <nav>
         <div className="logo">{icon("logo")}</div>
-        <a href="/dashboard" style={{color:"inherit",textDecoration:"none"}} title="В кабинет"><strong>Своя игра</strong></a>
+        <a
+          href="/dashboard"
+          style={{ color: "inherit", textDecoration: "none" }}
+          title="В кабинет"
+        >
+          <strong>Своя игра</strong>
+        </a>
         <span className="role">Ведущий</span>
         <div className="push" />
         {children}
@@ -224,7 +230,8 @@ export function CreateStudio({
         <div className="top">
           <h1>Новая игра</h1>
           <p className="small">
-            Дайте игре название и выберите, с чего начать.
+            Дайте игре название или{" "}
+            <a href="/library">выберите пакет из библиотеки</a>.
           </p>
         </div>
         {error && (
@@ -407,7 +414,7 @@ type EditorProps = {
   testTeam: () => void;
   display: () => void;
 };
-type Snapshot = Draft & { revision: string };
+type Snapshot = Draft & { revision: string; classic?: boolean };
 export function EditorStudio(props: EditorProps) {
   const [saved, setSaved] = useState<Snapshot>();
   const [error, setError] = useState("");
@@ -422,6 +429,7 @@ export function EditorStudio(props: EditorProps) {
           setSaved({
             title: value.title || gameId,
             revision: value.revision,
+            classic: value.classic,
             allThemes: prepare(value.allThemes),
           });
       })
@@ -650,11 +658,21 @@ function Editor({
                   key={i}
                   onClick={() => go(i * 5)}
                 >
-                  {i < 3 ? "Раунд " + (i + 1) : "Резерв " + (i - 2)}
+                  {initial.classic
+                    ? i * 5 + 1 + "–" + (i * 5 + 5)
+                    : i < 3
+                      ? "Раунд " + (i + 1)
+                      : "Резерв " + (i - 2)}
                 </button>
               ))}
             </div>
-            <h3>{r < 3 ? "Темы раунда" : "Запасные темы"}</h3>
+            <h3>
+              {initial.classic
+                ? "Темы пакета"
+                : r < 3
+                  ? "Темы раунда"
+                  : "Запасные темы"}
+            </h3>
             <div id="topics">
               {groups.slice(r * 5, r * 5 + 5).map((v, i) => (
                 <button
@@ -745,7 +763,7 @@ function Editor({
                   onClick={() => go(index, k)}
                 >
                   <i className={complete(g, v) ? "" : "missing"} />
-                  {v.price}
+                  {initial.classic ? k + 1 : v.price}
                 </button>
               ))}
             </div>
@@ -768,15 +786,21 @@ function Editor({
             <div className="field">
               <div className="row">
                 <label htmlFor="text">Вопрос</label>
-                <button
-                  className="plain push"
-                  onClick={() => {
-                    setValue(String(q.price));
-                    setPanel("price");
-                  }}
-                >
-                  {q.price} очков {icon("pen")}
-                </button>
+                {initial.classic ? (
+                  <small className="push">
+                    По раундам · {q.price} / {2 * q.price} / {3 * q.price}
+                  </small>
+                ) : (
+                  <button
+                    className="plain push"
+                    onClick={() => {
+                      setValue(String(q.price));
+                      setPanel("price");
+                    }}
+                  >
+                    {q.price} очков {icon("pen")}
+                  </button>
+                )}
               </div>
               <textarea
                 id="text"
@@ -911,7 +935,7 @@ function Editor({
                   )
                 )
                   return;
-                if (index >= 15) {
+                if (!initial.classic && index >= 15) {
                   setDraft({
                     ...draft,
                     allThemes: groups.filter((v) => v !== g),
@@ -929,30 +953,34 @@ function Editor({
                 }
               }}
             >
-              {index >= 15 ? "Удалить запасную тему" : "Очистить тему"}
+              {!initial.classic && index >= 15
+                ? "Удалить запасную тему"
+                : "Очистить тему"}
             </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                const themeId = id();
-                setDraft({
-                  ...draft,
-                  allThemes: [
-                    ...groups,
-                    {
-                      id: themeId,
-                      title: "",
-                      questions: [100, 200, 300, 400, 500].map((n) =>
-                        blank(themeId, n),
-                      ),
-                    },
-                  ],
-                });
-                go(groups.length);
-              }}
-            >
-              Добавить запасную тему
-            </button>
+            {!initial.classic && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  const themeId = id();
+                  setDraft({
+                    ...draft,
+                    allThemes: [
+                      ...groups,
+                      {
+                        id: themeId,
+                        title: "",
+                        questions: [100, 200, 300, 400, 500].map((n) =>
+                          blank(themeId, n),
+                        ),
+                      },
+                    ],
+                  });
+                  go(groups.length);
+                }}
+              >
+                Добавить запасную тему
+              </button>
+            )}
           </div>
         </details>
         <section id="lobby" className="card lobby">
@@ -1006,7 +1034,8 @@ function Editor({
             <>
               <div className="screen">
                 <b>
-                  {g.title || "Тема"} · {q.price} очков
+                  {g.title || "Тема"} ·{" "}
+                  {initial.classic ? "Вопрос " + (j + 1) : q.price + " очков"}
                 </b>
                 <h2>{q.text || "Текст вопроса"}</h2>
                 {media &&

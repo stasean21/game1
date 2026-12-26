@@ -1,8 +1,10 @@
+import { ScreenMedia } from "./ScreenMedia";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { socket } from "../socket";
 import type { PublicGameState } from "../types";
+import {Note} from "./Special";
 import { Avatar, Board, Icon, clock, fmt, outcome } from "./LiveGame";
 import { useCountdown } from "../hooks/useCountdown";
 import { useSounds } from "../hooks/useSounds";
@@ -13,8 +15,6 @@ export function DisplayPage() {
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const prevStateRef = useRef<PublicGameState | null>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [unavailable, setUnavailable] = useState("");
   const sounds = useSounds();
 
   const playerUrl = `${window.location.origin}/player/${gameId}`;
@@ -51,10 +51,6 @@ export function DisplayPage() {
     socket.on("error", (err: { code: string; message: string }) => {
       setError(err.message);
     });
-    socket.on("media:play", () => {
-      audioRef.current?.play().catch(() => {});
-    });
-
     if (socket.connected) joinRoom();
     else socket.connect();
 
@@ -62,7 +58,6 @@ export function DisplayPage() {
       socket.off("connect", joinRoom);
       socket.off("game:state");
       socket.off("error");
-      socket.off("media:play");
       socket.disconnect();
     };
   }, [gameId, sounds]);
@@ -128,31 +123,8 @@ export function DisplayPage() {
             <div className="topic">
               {q.themeTitle} · {q.price} очков
             </div>
-            <h1>{q.text}</h1>
-            {media &&
-              !revealed &&
-              (unavailable === media.url ? (
-                <small>Медиафайл недоступен</small>
-              ) : media.type === "image" ? (
-                <img
-                  src={media.url}
-                  alt="Иллюстрация к вопросу"
-                  onError={() => setUnavailable(media.url)}
-                />
-              ) : media.type === "audio" ? (
-                <audio
-                  ref={audioRef}
-                  controls
-                  src={media.url}
-                  onError={() => setUnavailable(media.url)}
-                />
-              ) : (
-                <video
-                  controls
-                  src={media.url}
-                  onError={() => setUnavailable(media.url)}
-                />
-              ))}
+            <h1>{q.text}</h1><Note game={g}/>
+            {media && !revealed && <ScreenMedia key={JSON.stringify([g.gameId,q.id,q.stage,media.type,media.url])} gameId={g.gameId} questionId={q.id} media={media}/>}
             {g.status === "BUZZER_OPEN" && (
               <div
                 className={
@@ -180,7 +152,7 @@ export function DisplayPage() {
             {revealed && (
               <div className="result">
                 <small>Правильный ответ</small>
-                {q.answer}
+                {q.answer}{q.explanation && <small>{q.explanation}</small>}
               </div>
             )}
           </>

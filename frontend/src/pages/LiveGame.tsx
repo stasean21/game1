@@ -1,3 +1,5 @@
+import { ScreenControls } from "./ScreenMedia";
+import { Special, Note, type Send } from "./Special";
 import { useRef, type CSSProperties } from "react";
 import type { PublicGameState as Game } from "../types";
 import "./live.css";
@@ -68,10 +70,12 @@ export function outcome(g: Game) {
         "» ответила верно"
       );
     case "missed":
-      return "Все команды ошиблись";
+      return q.leader ? "Команда ответила неверно" : "Все команды ошиблись";
     case "skip":
       return "Вопрос пропущен";
     case "timeout":
+      if (q.leader && (q.mode === "Аукцион" || q.mode === "Ва-банк"))
+        return "Время вышло · −" + q.price;
       return q.excludedTeamIds.length
         ? "Время вышло · Верного ответа нет"
         : "Время вышло";
@@ -201,13 +205,14 @@ type Props = {
   adjust: (id: string, d: number) => void;
   correct: () => void;
   wrong: () => void;
+  send: Send;
   review: (action: "closeQuestion" | "showAnswer" | "finishQuestion") => void;
   toggle: (id: string) => void;
   selected: string[];
   start: () => void;
   next: () => void;
   again: () => void;
-  play: () => void;
+  controlMedia: (action:"play"|"pause") => void;
   children: React.ReactNode;
 };
 export function LiveGame({
@@ -220,13 +225,14 @@ export function LiveGame({
   adjust,
   correct,
   wrong,
+  send,
   review,
   toggle,
   selected,
   start,
   next,
   again,
-  play,
+  controlMedia,
   children,
 }: Props) {
   const q = g.currentQuestion;
@@ -252,7 +258,13 @@ export function LiveGame({
           <div className="logo">
             <Icon i={0} />
           </div>
-          <a href="/dashboard" style={{color:"inherit",textDecoration:"none"}} title="В кабинет"><strong>Своя игра</strong></a>
+          <a
+            href="/dashboard"
+            style={{ color: "inherit", textDecoration: "none" }}
+            title="В кабинет"
+          >
+            <strong>Своя игра</strong>
+          </a>
           <span className="role">Ведущий · {g.gameId}</span>
           <small className="push">
             <i
@@ -349,6 +361,8 @@ export function LiveGame({
                     {q.themeTitle}
                     <span className="badge">{q.price} очков</span>
                   </div>
+                  <Note game={g} />
+                  {q.difficulty && <small>Сложность · {q.difficulty}</small>}
                   <h2 className="question">{q.text}</h2>
                   {q.media?.type === "image" && (
                     <img
@@ -357,21 +371,40 @@ export function LiveGame({
                       alt="Иллюстрация к вопросу"
                     />
                   )}
-                  {q.media?.type === "audio" && (
-                    <button onClick={play}>▶ Воспроизвести на табло</button>
+                  {q.media && q.media.type !== "image" && !revealed && (
+                    <ScreenControls key={JSON.stringify([g.gameId,q.id,q.stage,q.media.url])} gameId={g.gameId} questionId={q.id} media={q.media} control={controlMedia} connected={connected}/>
                   )}
-                  {g.status !== "BUZZER_OPEN" && (
-                    <div className={"answer " + (revealed ? "visible" : "")}>
-                      <small className="row">
-                        <Icon i={revealed ? 1 : 2} />
-                        Правильный ответ ·{" "}
-                        {revealed ? "виден зрителям" : "только вам"}
-                      </small>
-                      <b>{q.answer}</b>
-                    </div>
-                  )}
+                  {g.status !== "BUZZER_OPEN" &&
+                    g.status !== "QUESTION_OPENED" && (
+                      <div className={"answer " + (revealed ? "visible" : "")}>
+                        <small className="row">
+                          <Icon i={revealed ? 1 : 2} />
+                          Правильный ответ ·{" "}
+                          {revealed ? "виден зрителям" : "только вам"}
+                        </small>
+                        <b>{q.answer}</b>
+                        {q.aliases && <p>Также принимается · {q.aliases}</p>}
+                        {q.explanation && <p>{q.explanation}</p>}
+                      </div>
+                    )}
                 </div>
                 <section className="actions">
+                  {g.status === "QUESTION_OPENED" && (
+                    <>
+                      <Special game={g} send={send} />
+                      <button
+                        className="skip"
+                        onClick={() => review("closeQuestion")}
+                      >
+                        Пропустить вопрос
+                      </button>
+                    </>
+                  )}
+                  {g.status === "BUZZER_OPEN" && q.hint && !q.hintVisible && (
+                    <button onClick={() => send({ command: "hint" })}>
+                      Показать подсказку · {q.hint}
+                    </button>
+                  )}
                   {g.status === "BUZZER_OPEN" && (
                     <>
                       <div className="row">
@@ -443,11 +476,13 @@ export function LiveGame({
                             if (event.detail <= 1) review("finishQuestion");
                           }}
                         >
-                          {last
-                            ? g.currentRound === g.roundsCount
-                              ? "Завершить игру"
-                              : "Завершить раунд"
-                            : "Выбрать вопрос"}{" "}
+                          {q.stage && q.stage < 3
+                            ? "Следующий вопрос блица"
+                            : last
+                              ? g.currentRound === g.roundsCount
+                                ? "Завершить игру"
+                                : "Завершить раунд"
+                              : "Выбрать вопрос"}{" "}
                           →
                         </button>
                       ) : (

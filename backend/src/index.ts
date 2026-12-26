@@ -1,3 +1,4 @@
+import { packs } from "./routes/packs";
 import path from "path";
 import fs from "fs";
 import express from "express";
@@ -14,7 +15,7 @@ import {
   startGame,
   selectThemes,
   startRound,
-  openQuestion,
+  openQuestion, specialAction,
   handleBuzz,
   burnQuestion,
   markCorrect,
@@ -30,7 +31,6 @@ import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
 import { GameRecoveryService } from "./services/GameRecoveryService";
 import { uploadRouter } from "./routes/upload";
-import { QuestionRepository } from "./repositories/QuestionRepository";
 import { prisma } from "./db";
 import type { Game } from "./types";
 
@@ -39,6 +39,7 @@ const PORT = process.env.PORT ?? 3001;
 const app = express();
 app.use((req,res,next) => sameOrigin(req) ? next() : res.sendStatus(403));
 app.use("/api/games/:gameId/editor", express.json({ limit: "2mb" }));
+app.use("/api/packs", requireAccount, express.json({ limit: "2mb" }), packs);
 app.use(express.json());
 
 // ── Uploads ──────────────────────────────────────────────────────────────────
@@ -159,34 +160,33 @@ app.delete("/api/games/:gameId", writeGame(async (req, res) => {
 // Привязывает уже загруженный файл к конкретному вопросу в игре.
 app.patch("/api/games/:gameId/questions/:questionId/media", writeGame(async (req, res) => {
   const { gameId, questionId } = req.params;
-  const { mediaType, mediaUrl } = req.body as { mediaType?: string; mediaUrl?: string };
-
-  if (!mediaType || !mediaUrl) {
-    return res.status(400).json({ error: "mediaType and mediaUrl are required" });
+  const { mediaType, mediaUrl } = req.body ?? {};
+  const extensions: Record<string, RegExp> = {
+    image: /\.(jpg|png|webp)$/, audio: /\.(mp3|wav|ogg|m4a)$/, video: /\.(mp4|webm)$/,
+  };
+  if (typeof mediaType !== "string" || !Object.prototype.hasOwnProperty.call(extensions, mediaType) ||
+      typeof mediaUrl !== "string" || !/^\/uploads\/[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(mediaUrl) ||
+      !extensions[mediaType].test(mediaUrl)) {
+    return res.status(400).json({ error: "Проверьте тип и путь к медиафайлу" });
   }
-  if (!["image", "audio", "video"].includes(mediaType)) {
-    return res.status(400).json({ error: "Invalid mediaType. Allowed: image, audio, video." });
+  const game = await store.getGame(gameId);
+  const question = game?.allThemes.flatMap(t => t.questions).find(q => q.id === questionId);
+  if (!game || !question) return res.status(404).json({ error: "Вопрос не найден" });
+  if (req.body.live && (game.currentQuestionState?.questionId !== questionId ||
+      (game.currentQuestionState?.stage ?? 1) !== 1 ||
+      !["BUZZER_OPEN","PLAYER_ANSWERING"].includes(game.status))) {
+    return res.status(409).json({ error: "Вопрос уже изменился" });
   }
-
-  try {
-    const qRepo = new QuestionRepository(prisma);
-    const question = await qRepo.findQuestion(gameId, questionId);
-    if (!question) {
-      return res.status(404).json({ error: "Question not found" });
-    }
-
-    const mt = mediaType as "image" | "audio" | "video";
-    await qRepo.updateQuestion(gameId, {
-      ...question,
-      mediaType: mt,
-      mediaUrl,
-      media: { type: mt, url: mediaUrl },
-    });
-
-    return res.json({ ok: true });
-  } catch (e) {
-    return res.status(500).json({ error: (e as Error).message });
+  if (!await fs.promises.stat(path.join(uploadsDir, path.basename(mediaUrl))).then(f => f.isFile(), () => false)) {
+    return res.status(404).json({error:"Файл недоступен. Загрузите его повторно."});
   }
+  const type = mediaType as "image" | "audio" | "video";
+  question.mediaType = type;
+  question.mediaUrl = mediaUrl;
+  question.media = {type, url:mediaUrl};
+  await store.setGame(game);
+  if (game.currentQuestionState?.questionId === questionId) broadcastGameState(game);
+  return res.json({ ok: true });
 }));
 
 // ── Editor routes ─────────────────────────────────────────────────────────────
@@ -198,6 +198,7 @@ app.get("/api/games/:gameId/editor", async (req, res) => {
     return res.json({
       title: game.title,
       allThemes: game.allThemes,
+      classic: Boolean(game.packId && game.allThemes.length === 20),
       revision: editorRevision(game.allThemes, game.title),
       settings: {
         roundsCount: game.settings.roundsCount,
@@ -228,6 +229,11 @@ app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
     }
     const validationError = validateEditorThemes(allThemes, req.body?.draft === true);
     if (validationError) return res.status(400).json({ error: validationError });
+    if (game.packId && game.allThemes.length === 20 &&
+        (allThemes.length !== 20 || allThemes.some((t: import("./types").Theme) =>
+          t.questions.length !== 5 || t.questions.some((q,i) => q.price !== (i+1)*100)))) {
+      return res.status(400).json({error:"В классическом пакете 20 тем по пять вопросов с автоматической ценой"});
+    }
     game.title = title.trim();
     game.allThemes = allThemes as typeof game.allThemes;
     game.updatedAt = Date.now();
@@ -384,6 +390,16 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
+  onGame("host:special", async (payload: import("./special").Decision & {gameId:string;hostToken:string})=>{
+    const game=await store.getGame(payload.gameId);
+    if(!game)return;
+    const before=game.status;
+    const result=await specialAction(game,payload.hostToken,payload);
+    if(!result.ok){socket.emit("error",{code:"SPECIAL_ERROR",message:result.error});return;}
+    if(before==="QUESTION_OPENED" && game.currentQuestionState?.buzzerDeadline) startBuzzerTimer(game.id,game.currentQuestionState.buzzerDeadline);
+    broadcastGameState(game);
+  });
+
   onGame("host:openQuestion", async (payload: { gameId: string; hostToken: string; questionId: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
@@ -396,16 +412,44 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  // host:playMedia — ведущий запускает воспроизведение медиа текущего вопроса на общем экране
-  onGame("host:playMedia", async (payload: { gameId: string; hostToken: string }) => {
-    const game = await store.getGame(payload.gameId);
-    if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-    if (game.hostToken !== payload.hostToken) {
-      socket.emit("error", { code: "UNAUTHORIZED", message: "Неверный hostToken" });
-      return;
+  // Команды относятся к конкретному вложению. Не сохраняем воспроизведение
+  // в игровой таймер и не отправляем команды на телефоны.
+  for (const action of ["play", "pause"] as const) {
+    onGame(action === "play" ? "host:playMedia" : "host:pauseMedia", async (payload: {
+      gameId: string; hostToken: string; questionId: string; url: string;
+    }) => {
+      const game = await store.getGame(payload.gameId);
+      if (!game || game.hostToken !== payload.hostToken) {
+        socket.emit("error", {code:"UNAUTHORIZED", message:"Нет доступа к управлению табло"});
+        return;
+      }
+      const q = getPublicGameState(game).currentQuestion;
+      if (!q?.media || q.id !== payload.questionId || q.media.url !== payload.url ||
+          q.media.type === "image" || game.status === "ANSWER_REVEALED") {
+        socket.emit("error", {code:"MEDIA_CHANGED", message:"Медиафайл недоступен или вопрос изменился"});
+        return;
+      }
+      const room = "display:" + game.id;
+      if (!io.sockets.adapter.rooms.get(room)?.size) {
+        socket.emit("error", {code:"NO_DISPLAY", message:"Откройте экран зрителей"});
+        return;
+      }
+      io.to(room).emit("media:" + action, { gameId:game.id, questionId:q.id, url:q.media.url });
+    });
+  }
+
+  socket.on("media:status", (data) => {
+    if (typeof data?.gameId !== "string" || !socket.rooms.has("display:" + data.gameId) ||
+        typeof data.questionId !== "string" || typeof data.url !== "string" ||
+        !["playing","paused","blocked","ended","failed"].includes(data.status)) return;
+    io.to("host:" + data.gameId).emit("media:status", {
+      gameId:data.gameId, questionId:data.questionId, url:data.url, status:data.status, screen:socket.id,
+    });
+  });
+  socket.on("disconnecting", () => {
+    for (const room of socket.rooms) {
+      if (room.startsWith("display:")) io.to("host:" + room.slice(8)).emit("media:left",socket.id);
     }
-    console.log(`[host] play media in game ${game.id}`);
-    io.to(`game:${game.id}`).emit("media:play");
   });
 
   onGame("host:removeTeam", async (payload: { gameId: string; hostToken: string; teamId: string }) => {
@@ -427,12 +471,13 @@ io.on("connection", (socket) => {
   });
 
   for (const action of ["closeQuestion", "showAnswer", "finishQuestion"] as const) {
-    onGame("host:" + action, async (payload: { gameId: string; hostToken: string; questionId: string }) => {
+    onGame("host:" + action, async (payload: { gameId: string; hostToken: string; questionId: string; stage?:number }) => {
       const game = await store.getGame(payload.gameId);
       if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
-      const result = await reviewQuestion(game, payload.hostToken, payload.questionId, action);
+      const result = await reviewQuestion(game, payload.hostToken, payload.questionId, action,payload.stage);
       if (!result.ok) { socket.emit("error", { code: "REVIEW_FAILED", message: result.error }); return; }
       clearBuzzerTimer(game.id);
+      if(game.status==="BUZZER_OPEN" && game.currentQuestionState?.buzzerDeadline) startBuzzerTimer(game.id,game.currentQuestionState.buzzerDeadline);
       broadcastGameState(game);
     });
   }
@@ -476,7 +521,7 @@ io.on("connection", (socket) => {
       socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" });
       return;
     }
-    socket.join(`game:${game.id}`);
+    socket.join([`game:${game.id}`, `display:${game.id}`]);
     console.log(`[display] joined game ${game.id}`);
     socket.emit("game:state", getPublicGameState(game));
   });

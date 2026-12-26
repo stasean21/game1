@@ -15,6 +15,7 @@ export function App() {
         <Route path="/player/:gameId" element={<PlayerPage />} />
         <Route path="/host/:gameId" element={<Cabinet host />} />
         <Route path="/host" element={<Cabinet host />} />
+        <Route path="/library" element={<Cabinet library />} />
         <Route path="/dashboard" element={<Cabinet />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

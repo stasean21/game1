@@ -109,15 +109,20 @@ export function HostPage() {
       });
   }, [gameId]);
 
+  const uploadRequest = useRef<AbortController>();
   // Сбрасываем загруженное медиа при смене вопроса
   useEffect(() => {
     setUploadedMedia(null);
     setUploadError(null);
-  }, [gameState?.currentQuestion?.id]);
+    setUploading(false);
+    return ()=>uploadRequest.current?.abort();
+  }, [gameId,gameState?.currentQuestion?.id,gameState?.currentQuestion?.stage]);
 
   async function handleUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !gameId) return;
+    const controller=new AbortController();
+    uploadRequest.current=controller;
     const formData = new FormData();
     formData.append("file", file);
     setUploading(true);
@@ -127,15 +132,15 @@ export function HostPage() {
       const res = await fetch(`/api/games/${gameId}/upload`, {
         method: "POST",
         headers: hostHeaders(gameId),
-        body: formData,
+        body: formData,signal:controller.signal,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Ошибка загрузки");
-      setUploadedMedia(data);
+      if(!controller.signal.aborted)setUploadedMedia(data);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Ошибка загрузки");
+      if(!controller.signal.aborted)setUploadError(err instanceof Error ? err.message : "Ошибка загрузки");
     } finally {
-      setUploading(false);
+      if(!controller.signal.aborted)setUploading(false);
       e.target.value = "";
     }
   }
@@ -151,7 +156,7 @@ export function HostPage() {
             ...hostHeaders(gameId),
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(uploadedMedia),
+          body: JSON.stringify({...uploadedMedia,live:true}),
         },
       );
       if (!res.ok) {
@@ -266,11 +271,14 @@ export function HostPage() {
     });
   }
 
-  function handlePlayMedia() {
+  function controlMedia(action:"play"|"pause") {
     if (!gameId || !hostTokenRef.current || !connected || !socket.connected)
       return;
     setError(null);
-    socket.emit("host:playMedia", { gameId, hostToken: hostTokenRef.current });
+    const q=gameState?.currentQuestion;
+    if(q?.media)socket.emit(action==="play"?"host:playMedia":"host:pauseMedia", {
+      gameId,hostToken:hostTokenRef.current,questionId:q.id,url:q.media.url
+    });
   }
 
   function review(action: "closeQuestion" | "showAnswer" | "finishQuestion") {
@@ -280,7 +288,7 @@ export function HostPage() {
     socket.emit("host:" + action, {
       gameId,
       hostToken: hostTokenRef.current,
-      questionId: gameState?.currentQuestion?.id,
+      questionId: gameState?.currentQuestion?.id, stage:gameState?.currentQuestion?.stage,
     });
   }
 
@@ -376,18 +384,23 @@ export function HostPage() {
         adjust={handleAdjustScore}
         correct={handleMarkCorrect}
         wrong={handleMarkWrong}
+        send={decision=>{
+          if(!connected || !socket.connected)return;
+          setError(null);
+          socket.emit("host:special",{gameId,hostToken:hostTokenRef.current,questionId:gameState.currentQuestion?.id,turn:gameState.currentQuestion?.turn,...decision})
+        }}
         review={review}
         toggle={handleToggleTheme}
         selected={localSelectedIds}
         start={handleStartRound}
         next={handleNextRound}
         again={handleNewGame}
-        play={handlePlayMedia}
+        controlMedia={controlMedia}
       >
         {/* MEDIA UPLOAD — при открытом вопросе */}
         {(gameState.status === "BUZZER_OPEN" ||
           gameState.status === "PLAYER_ANSWERING") &&
-          gameState.currentQuestion && (
+          gameState.currentQuestion && (gameState.currentQuestion.stage??1)===1 && (
             <details>
               <summary>Медиафайл вопроса</summary>
 
@@ -403,7 +416,7 @@ export function HostPage() {
                 {uploading ? "Загрузка…" : "Выбрать файл"}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"
+                  accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,video/mp4,video/webm"
                   onChange={handleUploadFile}
                   disabled={uploading}
                   style={{ display: "none" }}
@@ -411,8 +424,8 @@ export function HostPage() {
               </label>
 
               <p style={{ ...s.dimmed, fontSize: "0.75rem", marginTop: "6px" }}>
-                Изображение (jpg/png/webp, до 10 МБ) · Аудио (mp3/wav, до 20 МБ)
-                · Видео (mp4, до 100 МБ)
+                Изображение (jpg/png/webp, до 10 МБ) · Аудио (mp3/wav/ogg/m4a, до 20 МБ)
+                · Видео (mp4/webm, до 100 МБ)
               </p>
 
               {/* Ошибка */}

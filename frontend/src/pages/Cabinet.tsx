@@ -1,6 +1,7 @@
+import { Library } from "./Library";
 import { useEffect, useState, type FormEvent } from "react";
 import { HostPage } from "./HostPage";
-import { Organizer, Tabs, Icon } from "./Organizer";
+import { Organizer, Tabs, Icon, CabinetHeader } from "./Organizer";
 import { hostKeys } from "../hostKeys";
 import "./organizer.css";
 type User = { name: string; email: string };
@@ -8,7 +9,13 @@ function changedSession() {
   localStorage.setItem("organizer-session", String(Date.now()));
   location.reload();
 }
-export function Cabinet({ host = false }: { host?: boolean }) {
+export function Cabinet({
+  host = false,
+  library = false,
+}: {
+  host?: boolean;
+  library?: boolean;
+}) {
   const [user, set] = useState<User | null>();
   const [error, warn] = useState("");
   const [mode, choose] = useState(0);
@@ -79,7 +86,29 @@ export function Cabinet({ host = false }: { host?: boolean }) {
       {user === undefined ? (
         !error && "Загрузка…"
       ) : user ? (
-        <Organizer user={user} logout={() => send()} />
+        library ? (
+          <>
+            <CabinetHeader
+              user={user}
+              logout={() => send()}
+              page={2}
+              navigate={(i) => {
+                if (i !== 2)
+                  location.assign(
+                    [
+                      "/dashboard",
+                      "/dashboard?history",
+                      "/library",
+                      "/dashboard?analytics",
+                    ][i],
+                  );
+              }}
+            />
+            <Library />
+          </>
+        ) : (
+          <Organizer user={user} logout={() => send()} />
+        )
       ) : (
         <div className="auth">
           <div className="row">
