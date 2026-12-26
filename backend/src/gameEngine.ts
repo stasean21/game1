@@ -1,6 +1,11 @@
+import { decide, part, startClock, type Decision } from "./special";
+import { modes } from "./gameValidation";
+import { store } from "./store";
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
+import { validateStart, validSelection } from "./gameValidation";
+
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
   roundsCount: 3,
@@ -55,12 +60,15 @@ function verifyHost(game: Game, hostToken: string): { ok: false; error: string }
 
 type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 
-export async function joinTeam(game: Game, teamName: string, socketId: string): Promise<JoinResult> {
+export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
-  const name = teamName.trim();
+  if (typeof teamName !== "string") return err("Введите название команды");
+  if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 2147483647)) return err("Укажите число участников");
+  const name = teamName.trim().normalize("NFC");
+  if (name.length > 24) return err("Название команды не должно превышать 24 символа");
   if (!name) return err("Введите название команды");
-  if (game.teams.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+  if (game.teams.some((t) => t.name.normalize("NFC").toLowerCase() === name.toLowerCase())) {
     return err("Команда с таким названием уже есть");
   }
   const now = Date.now();
@@ -72,6 +80,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string): 
     connected: true,
     joinToken: generateToken(),
     socketId,
+    size,
     joinedAt: now,
   };
   game.teams.push(team);
@@ -102,35 +111,60 @@ export async function setTeamDisconnected(game: Game, socketId: string): Promise
 
 // ── Создание игры ────────────────────────────────────────────────────────────
 
-export async function createGame(): Promise<Game> {
+export async function createGame(title: string, allThemes: Game["allThemes"], ownerId: string, packId?: string): Promise<Game> {
   const now = Date.now();
   const game: Game = {
     id: generateGameId(),
+    ownerId,
+    packId,
+    history: [],
     hostToken: generateToken(),
     status: "LOBBY",
     currentRound: 1,
     teams: [],
-    allThemes: [],
+    title,
+    allThemes,
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
-    settings: defaultSettings,
+    settings: packId && allThemes.length === 20 ? {
+      ...defaultSettings,
+      roundPrices: {
+        1: [100, 200, 300, 400, 500],
+        2: [200, 400, 600, 800, 1000],
+        3: [300, 600, 900, 1200, 1500],
+      },
+    } : defaultSettings,
     scoreEvents: [],
     createdAt: now,
     updatedAt: now,
   };
-  await persistenceService.saveGame(game);
+  // При совпадении кода нельзя перезаписывать чужую игру.
+  await store.createGame(game);
   return game;
 }
 
 // ── Игровой процесс ──────────────────────────────────────────────────────────
 
-export async function startGame(game: Game, hostToken: string): Promise<Result> {
+function enterSelection(game: Game) {
+  game.status = "THEME_SELECTION";
+  if (game.packId && game.allThemes.length !== 20) {
+    // Если ведущий заменил тему, не предлагать её повторно в следующем раунде.
+    game.selectedThemeIdsByRound[game.currentRound] = game.allThemes
+      .filter(t => !game.usedThemeIds.includes(t.id))
+      .slice(0, game.settings.themesPerRound)
+      .map(t => t.id);
+  }
+}
+
+export async function startGame(game: Game, hostToken: string, revision?: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "LOBBY") return err("Игра уже запущена");
   if (game.teams.length === 0) return err("Нет ни одной команды");
-  if (game.allThemes.length === 0) return err("Добавьте темы в редакторе и сохраните игру");
-  game.status = "THEME_SELECTION";
+  const invalid = validateStart(game, revision);
+  if (invalid) return err(invalid);
+  game.startedAt = Date.now();
+  enterSelection(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
   return ok();
@@ -140,13 +174,7 @@ export async function selectThemes(game: Game, hostToken: string, themeIds: stri
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
-  if (themeIds.length > game.settings.themesPerRound) {
-    return err(`Нельзя выбрать больше ${game.settings.themesPerRound} тем`);
-  }
-  const invalid = themeIds.filter(
-    (id) => game.usedThemeIds.includes(id) || !game.allThemes.some((t) => t.id === id)
-  );
-  if (invalid.length > 0) return err("Выбраны недопустимые темы");
+  if (!validSelection(game, themeIds)) return err("Выбраны недопустимые или повторяющиеся темы");
 
   game.selectedThemeIdsByRound[game.currentRound] = themeIds;
   game.updatedAt = Date.now();
@@ -159,8 +187,14 @@ export async function startRound(game: Game, hostToken: string): Promise<Result>
   if (authErr) return authErr;
   if (game.status !== "THEME_SELECTION") return err("Неверный статус игры");
   const selected = game.selectedThemeIdsByRound[game.currentRound] ?? [];
-  if (selected.length !== game.settings.themesPerRound) {
+  if (!validSelection(game, selected) || selected.length !== game.settings.themesPerRound) {
     return err(`Выберите ровно ${game.settings.themesPerRound} тем`);
+  }
+  if (game.packId && game.allThemes.length === 20) {
+    for (const theme of game.allThemes) {
+      if (!selected.includes(theme.id)) continue;
+      theme.questions.forEach((q,i) => { q.price = game.settings.roundPrices[game.currentRound][i]; });
+    }
   }
   game.usedThemeIds.push(...selected);
   game.status = "ROUND_BOARD";
@@ -209,36 +243,49 @@ export async function openQuestion(game: Game, hostToken: string, questionId: st
     questionId: foundQuestion.id,
     themeId: foundThemeId,
     openedAt: now,
-    buzzerStartedAt: now,
-    buzzerDeadline: now + game.settings.questionTimeLimitSeconds * 1000,
     excludedTeamIds: [],
     attempts: [],
+    stage: foundQuestion.type==="BLITZ"?1:undefined,
   };
-  // Сразу открываем кнопку — без отдельного «Разрешить отвечать»
-  game.status = "BUZZER_OPEN";
+  if(["BANK","BAG","AUCTION"].includes(foundQuestion.type)) game.status="QUESTION_OPENED";
+  else startClock(game,now);
   game.updatedAt = now;
   await persistenceService.saveGame(game);
   return ok();
 }
 
-export async function handleBuzz(game: Game, teamId: string, joinToken: string): Promise<Result> {
+export async function specialAction(game:Game, token:string, d:Decision):Promise<Result>{
+  const auth=verifyHost(game,token);
+  if(auth) return auth;
+  const error=decide(game,d);
+  if(error) return err(error);
+  game.currentQuestionState!.turn=d.turn+1;
+  game.updatedAt=Date.now();
+  await persistenceService.saveGame(game);
+  return ok();
+}
+
+export async function handleBuzz(game: Game, teamId: string, joinToken: string, receivedAt = Date.now()): Promise<Result> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
   if (team.joinToken !== joinToken) return err("Неверный токен");
   if (game.status !== "BUZZER_OPEN") return err("Кнопка сейчас не активна");
   if (!game.currentQuestionState) return err("Нет активного вопроса");
 
-  const now = Date.now();
-  const { buzzerDeadline, excludedTeamIds, answeringTeamId } = game.currentQuestionState;
-  if (buzzerDeadline && now > buzzerDeadline) return err("Время вышло");
+  const now = receivedAt;
+  const { buzzerStartedAt, buzzerDeadline, excludedTeamIds, answeringTeamId } = game.currentQuestionState;
+  if (buzzerStartedAt !== undefined && now < buzzerStartedAt) return err("Приём ответов ещё не начался");
+  if (buzzerDeadline !== undefined && now >= buzzerDeadline) return err("Время вышло");
   if (excludedTeamIds.includes(teamId)) return err("Вы уже ошиблись на этом вопросе");
   if (answeringTeamId) return err("Кто-то уже отвечает");
 
   game.currentQuestionState.answeringTeamId = teamId;
   game.currentQuestionState.attempts.push({
+    id: generateToken(),
     teamId,
     questionId: game.currentQuestionState.questionId,
     buzzedAt: now,
+    reactionMs: buzzerStartedAt === undefined ? undefined : now - buzzerStartedAt,
   });
   game.status = "PLAYER_ANSWERING";
   game.updatedAt = now;
@@ -246,29 +293,39 @@ export async function handleBuzz(game: Game, teamId: string, joinToken: string):
   return ok();
 }
 
-export async function markCorrect(game: Game, hostToken: string): Promise<Result> {
+// Для уже начатых партий сохраняем возможность оценить старую попытку.
+function activeAttemptId(game: Game): string | undefined {
+  const qs = game.currentQuestionState;
+  if (!qs?.answeringTeamId || game.status !== "PLAYER_ANSWERING") return;
+  const attempt = qs.attempts[qs.attempts.length - 1];
+  if (!attempt || attempt.result || attempt.teamId !== qs.answeringTeamId) return;
+  return attempt.id ?? JSON.stringify([qs.openedAt, qs.questionId, attempt.teamId, attempt.buzzedAt]);
+}
+
+export async function markCorrect(game: Game, hostToken: string, attemptId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
   const qs = game.currentQuestionState;
   if (!qs) return err("Нет активного вопроса");
   if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+  if (!attemptId || activeAttemptId(game) !== attemptId) return err("Попытка уже завершена или изменилась");
 
   const team = game.teams.find((t) => t.id === qs.answeringTeamId);
   if (!team) return err("Команда не найдена");
 
-  let price = 0;
-  for (const theme of game.allThemes) {
-    const q = theme.questions.find((q) => q.id === qs.questionId);
-    if (q) { price = q.price; q.status = "ANSWERED"; break; }
-  }
-
+  const cell = game.allThemes.flatMap(t => t.questions).find(q => q.id === qs.questionId);
+  if (!cell) return err("Вопрос не найден");
+  const price = qs.stake ?? cell.price;
+  if (team.score + price > 2147483647) return err("Превышен предел счёта");
+  cell.status = "ANSWERED";
   team.score += price;
 
   const attempt = qs.attempts.slice().reverse().find((a) => a.teamId === qs.answeringTeamId);
   if (attempt && !attempt.result) { attempt.result = "CORRECT"; attempt.scoreChange = price; }
 
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId: qs.answeringTeamId,
@@ -278,20 +335,21 @@ export async function markCorrect(game: Game, hostToken: string): Promise<Result
     createdAt: Date.now(),
   });
 
-  game.currentQuestionState = undefined;
-  game.status = nextStatusAfterQuestion(game);
+  qs.outcome = "correct";
+  recordResult(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
   return ok();
 }
 
-export async function markWrong(game: Game, hostToken: string): Promise<Result> {
+export async function markWrong(game: Game, hostToken: string, attemptId: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
   if (game.status !== "PLAYER_ANSWERING") return err("Неверный статус игры");
   const qs = game.currentQuestionState;
   if (!qs) return err("Нет активного вопроса");
   if (!qs.answeringTeamId) return err("Нет отвечающей команды");
+  if (!attemptId || activeAttemptId(game) !== attemptId) return err("Попытка уже завершена или изменилась");
 
   const team = game.teams.find((t) => t.id === qs.answeringTeamId);
   if (!team) return err("Команда не найдена");
@@ -299,15 +357,19 @@ export async function markWrong(game: Game, hostToken: string): Promise<Result> 
   let price = 0;
   for (const theme of game.allThemes) {
     const q = theme.questions.find((q) => q.id === qs.questionId);
-    if (q) { price = q.price; break; }
+    if (q) { price = qs.stake ?? q.price; break; }
   }
 
+  // activeAttemptId проверил последнюю попытку. Время устного ответа не расходует лимит.
+  const attempt = qs.attempts[qs.attempts.length - 1];
+  const remainingMs = qs.buzzerDeadline === undefined ? 0 : qs.buzzerDeadline - attempt.buzzedAt;
+  if(team.score-price < -2147483648) return err("Превышен предел счёта");
   team.score -= price;
-
-  const attempt = qs.attempts.slice().reverse().find((a) => a.teamId === qs.answeringTeamId);
-  if (attempt && !attempt.result) { attempt.result = "WRONG"; attempt.scoreChange = -price; }
+  attempt.result = "WRONG";
+  attempt.scoreChange = -price;
 
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId: qs.answeringTeamId,
@@ -323,18 +385,12 @@ export async function markWrong(game: Game, hostToken: string): Promise<Result> 
   const now = Date.now();
   const allExcluded = game.teams.every((t) => qs.excludedTeamIds.includes(t.id));
 
-  if (allExcluded) {
-    // Сжигаем вопрос — все команды ошиблись
-    for (const theme of game.allThemes) {
-      const q = theme.questions.find((q) => q.id === qs.questionId);
-      if (q) { q.status = "BURNED"; break; }
-    }
-    game.currentQuestionState = undefined;
-    game.status = nextStatusAfterQuestion(game);
+  if (allExcluded || remainingMs <= 0) {
+    await burnQuestion(game, allExcluded ? "missed" : "timeout");
+    return ok();
   } else {
-    // Открываем бузер для оставшихся команд, даём им свежие 30 секунд
     qs.buzzerStartedAt = now;
-    qs.buzzerDeadline = now + game.settings.questionTimeLimitSeconds * 1000;
+    qs.buzzerDeadline = now + remainingMs;
     game.status = "BUZZER_OPEN";
   }
 
@@ -360,8 +416,11 @@ export async function adjustScore(game: Game, hostToken: string, teamId: string,
   if (authErr) return authErr;
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
+  const stake = game.currentQuestionState?.leader===teamId && game.status==="BUZZER_OPEN" ? game.currentQuestionState.stake??0 : 0;
+  if(!Number.isSafeInteger(delta) || team.score+delta+stake>2147483647 || team.score+delta-stake < -2147483648) return err("Проверьте размер изменения счёта");
   team.score += delta;
   game.scoreEvents.push({
+    round: game.currentRound,
     id: randomBytes(8).toString("hex"),
     gameId: game.id,
     teamId,
@@ -374,14 +433,37 @@ export async function adjustScore(game: Game, hostToken: string, teamId: string,
   return ok();
 }
 
-export async function closeQuestion(game: Game, hostToken: string): Promise<Result> {
+export async function reviewQuestion(game: Game, hostToken: string, questionId: string,
+  action: "closeQuestion" | "showAnswer" | "finishQuestion", stage?:number): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
-  if (!["BUZZER_OPEN", "PLAYER_ANSWERING"].includes(game.status)) {
-    return err("Нет открытого вопроса");
+  if (!questionId || game.currentQuestionState?.questionId !== questionId) return err("Вопрос изменился");
+  const state=game.currentQuestionState;
+  if(state.stage && stage!==state.stage) return err("Вопрос блица изменился");
+  if (action === "closeQuestion" && (game.status === "BUZZER_OPEN" || game.status==="QUESTION_OPENED")) {
+    await burnQuestion(game, "skip");
+    return ok();
   }
-  if (!game.currentQuestionState) return err("Нет активного вопроса");
-  await burnQuestion(game);
+  if (action === "showAnswer" && game.status === "ANSWER_RESULT") {
+    game.status = "ANSWER_REVEALED";
+  } else if (action === "finishQuestion" && game.status === "ANSWER_REVEALED") {
+    if(state.stage && state.stage<3){
+      game.currentQuestionState={questionId,themeId:state.themeId,openedAt:Date.now(),stage:state.stage+1,excludedTeamIds:[],attempts:[]};
+      const cell=game.allThemes.flatMap(t=>t.questions).find(q=>q.id===questionId)!;
+      cell.status="OPENED";
+      startClock(game,Date.now());
+      game.updatedAt=Date.now();
+      await persistenceService.saveGame(game);
+      return ok();
+    }
+    game.currentQuestionState = undefined;
+    game.status = nextStatusAfterQuestion(game);
+    if (game.status === "GAME_OVER") game.finishedAt = Date.now();
+  } else {
+    return err("Действие недоступно на этом этапе");
+  }
+  game.updatedAt = Date.now();
+  await persistenceService.saveGame(game);
   return ok();
 }
 
@@ -390,21 +472,48 @@ export async function nextRound(game: Game, hostToken: string): Promise<Result> 
   if (authErr) return authErr;
   if (game.status !== "ROUND_BREAK") return err("Неверный статус игры");
   game.currentRound += 1;
-  game.status = "THEME_SELECTION";
+  enterSelection(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
   return ok();
 }
 
-export async function burnQuestion(game: Game): Promise<void> {
-  if (!game.currentQuestionState) return;
-  const { questionId } = game.currentQuestionState;
+function recordResult(game: Game) {
+  const state = game.currentQuestionState!;
+  const theme = game.allThemes.find(t => t.id === state.themeId);
+  const question = theme?.questions.find(q => q.id === state.questionId);
+  (game.history ??= []).push({
+    questionId: state.questionId, round: game.currentRound,
+    price: state.stake ?? question?.price, theme: theme?.title ?? "", text: question ? part(question,state).text : "",
+    openedAt: state.openedAt, outcome: state.outcome,
+    closedAt: state.outcome === "timeout" ? state.buzzerDeadline ?? Date.now() : Date.now(),
+    attempts: state.attempts,
+  });
+  game.status = "ANSWER_RESULT";
+}
+
+export async function burnQuestion(game: Game, outcome: "missed" | "timeout" | "skip" = "timeout"): Promise<void> {
+  const state = game.currentQuestionState;
+  if (!state || state.outcome) return;
+  const { questionId, stake, leader } = state;
+  // Пропуск ведущим аннулирует вопрос. Истечение времени после принятия ставки — проигрыш.
+  if (outcome === "timeout" && stake && leader && game.status==="BUZZER_OPEN") {
+    const team = game.teams.find(t=>t.id===leader);
+    if(team){
+      team.score -= stake;
+      game.scoreEvents.push({
+        id:generateToken(),gameId:game.id,teamId:leader,questionId,
+        round:game.currentRound,delta:-stake,reason:"STAKE_TIMEOUT",
+        createdAt:state.buzzerDeadline??Date.now(),
+      });
+    }
+  }
   for (const theme of game.allThemes) {
     const q = theme.questions.find((q) => q.id === questionId);
     if (q) { q.status = "BURNED"; break; }
   }
-  game.currentQuestionState = undefined;
-  game.status = nextStatusAfterQuestion(game);
+  state.outcome = outcome;
+  recordResult(game);
   game.updatedAt = Date.now();
   await persistenceService.saveGame(game);
 }
@@ -433,8 +542,10 @@ export function getPublicGameState(game: Game): PublicGameState {
 
   return {
     gameId: game.id,
+    title: game.title,
     status: game.status,
     currentRound: game.currentRound,
+    roundsCount: game.settings.roundsCount,
     teams: game.teams.map((t) => ({
       id: t.id,
       name: t.name,
@@ -454,16 +565,50 @@ function buildCurrentQuestion(game: Game) {
   const theme = game.allThemes.find((t) => t.id === qs.themeId);
   const question = theme?.questions.find((q) => q.id === qs.questionId);
   if (!theme || !question) return undefined;
+  const hidden=game.status==="QUESTION_OPENED";
+  const current=part(question,qs);
+  const mode=[...modes].find(([,id])=>id===question.type)?.[0];
+  const revealed=game.status==="ANSWER_REVEALED";
   return {
     id: question.id,
     themeId: theme.id,
     themeTitle: theme.title,
-    price: question.price,
-    text: question.text,
-    answer: question.answer,
-    media: question.media,
+    price: qs.stake ?? question.price,
+    mode: question.type==="NORMAL"?undefined:mode,
+    stage:qs.stage, leader:qs.leader, passed:qs.passed,turn:qs.turn??0,
+    difficulty:question.difficulty,
+    totals:qs.stage===3 && revealed ? game.teams.map(t=>({name:t.name,delta:game.scoreEvents.filter(e=>e.questionId===question.id && e.teamId===t.id).reduce((sum,e)=>sum+e.delta,0)})):undefined,
+    text: hidden ? mode! : current.text,
+    media: hidden || (qs.stage??1)>1 ? undefined : question.media,
+    hintVisible:qs.hintVisible,
+    hint:qs.hintVisible?question.hint:undefined,
+    explanation:revealed && (!qs.stage || qs.stage===3)?question.explanation:undefined,
     answeringTeamId: qs.answeringTeamId,
     excludedTeamIds: qs.excludedTeamIds,
-    deadline: qs.buzzerDeadline,
+    outcome: qs.outcome,
+    answer: revealed ? current.answer : undefined,
+    deadline: qs.outcome ? undefined : qs.buzzerDeadline,
+    questionTimeLimitSeconds: game.settings.questionTimeLimitSeconds,
+    buzzerStartedAt: qs.buzzerStartedAt,
+    buzzedAt: qs.answeringTeamId ? qs.attempts[qs.attempts.length - 1]?.buzzedAt : undefined,
   };
+}
+
+export function getHostGameState(game: Game): PublicGameState {
+  const state = getPublicGameState(game);
+  state.recentAnswers = game.scoreEvents.filter(e => e.reason !== "MANUAL_ADJUSTMENT")
+    .sort((a,b) => b.createdAt - a.createdAt).slice(0, 3).map(({teamId, delta}) => ({teamId, delta}));
+  const q = state.currentQuestion;
+  if (q) {
+    const original=game.allThemes.find(t=>t.id===q.themeId)?.questions.find(item=>item.id===q.id);
+    if(original && game.status!=="QUESTION_OPENED"){
+      q.answer=part(original,game.currentQuestionState!).answer;
+      if((q.stage??1)===1){
+        q.aliases=original.aliases;
+        q.hint=original.hint;
+      }
+    }
+    q.attemptId = activeAttemptId(game);
+  }
+  return state;
 }

@@ -6,13 +6,19 @@ export type GameStatus =
   | "BUZZER_OPEN"
   | "PLAYER_ANSWERING"
   | "ANSWER_RESULT"
-  | "QUESTION_CLOSED"
+  | "ANSWER_REVEALED"
   | "ROUND_BREAK"
   | "GAME_OVER";
 
 export type QuestionStatus = "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED";
 
+export type QuestionMedia = {
+  type: "image" | "audio" | "video";
+  url: string;
+};
+
 export type PublicGameState = {
+  title: string;
   gameId: string;
   status: GameStatus;
   currentRound: number;
@@ -28,15 +34,34 @@ export type PublicGameState = {
     title: string;
     questions: { id: string; price: number; status: QuestionStatus }[];
   }[];
+  roundsCount: number;
+  recentAnswers?: { teamId: string; delta: number }[];
   currentQuestion?: {
+    mode?: string;
+    difficulty?: string;
+    aliases?: string;
+    hint?: string;
+    explanation?: string;
+    hintVisible?: boolean;
+    stage?: number;
+    totals?: {name:string; delta:number}[];
+    leader?: string;
+    passed?: string[];
+    turn?: number;
+    outcome?: "correct" | "missed" | "timeout" | "skip";
     id: string;
     themeId: string;
     themeTitle: string;
     price: number;
     text: string;
-    answer: string;
+    media?: QuestionMedia;
+    answer?: string;
+    attemptId?: string;
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;
+    questionTimeLimitSeconds?: number;
+    buzzerStartedAt?: number;
+    buzzedAt?: number;
   };
 };

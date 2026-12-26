@@ -16,6 +16,10 @@ const MIME_MAP: Record<string, "image" | "audio" | "video"> = {
   "audio/mpeg": "audio",
   "audio/wav": "audio",
   "video/mp4": "video",
+  "video/webm": "video",
+  "audio/x-wav": "audio",
+  "audio/ogg": "audio",
+  "audio/mp4": "audio",
 };
 
 // Максимальный размер по типу
@@ -30,7 +34,12 @@ const SIZE_LIMITS: Record<"image" | "audio" | "video", number> = {
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
+    const extensions: Record<string, string> = {
+      "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+      "audio/mpeg": ".mp3", "audio/wav": ".wav", "video/mp4": ".mp4",
+      "audio/x-wav": ".wav", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "video/webm": ".webm",
+    };
+    const ext = extensions[file.mimetype];
     cb(null, `${Date.now()}_${randomBytes(4).toString("hex")}${ext}`);
   },
 });
@@ -44,7 +53,7 @@ const upload = multer({
       cb(null, true);
     } else {
       // Передаём ошибку — multer вернёт её в next()
-      cb(new Error(`Unsupported file type: ${file.mimetype}. Allowed: jpg, png, webp, mp3, wav, mp4`));
+      cb(new Error(`Unsupported file type: ${file.mimetype}. Allowed: jpg, png, webp, mp3, wav, ogg, m4a, mp4, webm`));
     }
   },
 });
@@ -53,7 +62,7 @@ const upload = multer({
 
 export const uploadRouter = Router();
 
-// POST /api/upload
+// POST /api/games/:gameId/upload
 // Content-Type: multipart/form-data; field name: "file"
 // Ответ: { mediaType, mediaUrl }
 uploadRouter.post(
@@ -80,6 +89,10 @@ uploadRouter.post(
     }
 
     const mediaType = MIME_MAP[req.file.mimetype];
+    if (req.file.size === 0) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(400).json({ error: "Файл пуст" });
+    }
     if (!mediaType) {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: "Unsupported MIME type" });

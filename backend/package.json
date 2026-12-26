@@ -6,6 +6,7 @@
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "db:setup": "npm run db:generate && node -e \"require('node:fs').appendFileSync('prisma/dev.db','')\" && prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev"
   },
