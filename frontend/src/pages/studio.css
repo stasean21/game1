@@ -1031,4 +1031,9 @@ body:has(.studio) {
 .studio .legacyGrid .fieldRow button:nth-child(n+8){grid-column:3/span 2}
 .studio .editorTitle .back {width:44px;height:44px;padding:0}
 .studio .editorTitle .small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.studio .lobby .team:has(.phoneRoster){flex-wrap:wrap;max-width:100%}.studio .phoneRoster{display:grid;order:5;gap:6px;flex-basis:100%}
+.studio .lobby .team .phoneRoster {display:grid;gap:4px;flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.studio .lobby .team button {flex:none}
+
+.studio .lobby .teamList {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;order:1}
+.studio .lobby .teamList .team {min-width:0}
+@media (max-width:780px) {.studio .lobby .teamList {grid-template-columns:1fr}}

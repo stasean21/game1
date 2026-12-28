@@ -1,4 +1,4 @@
-import {publicMembers,syncTeam,type Roster} from "./phone";
+import {teamBadge,publicMembers,syncTeam,type Roster} from "./phone";
 import {prepareFinal,finalView} from "./final";
 import { enterSelection, roundView } from "./rounds";
 import { decide, part, startClock, type Decision } from "./special";
@@ -69,7 +69,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string, s
   if (typeof teamName !== "string") return err("Введите название команды");
   if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 2147483647)) return err("Укажите число участников");
   const name = teamName.trim().normalize("NFC");
-  if (name.length > 24) return err("Название команды не должно превышать 24 символа");
+  if (Array.from(name).length > 25) return err("Название команды не должно превышать 25 символов");
   if (!name) return err("Введите название команды");
   if (game.teams.some((t) => t.name.normalize("NFC").toLowerCase() === name.toLowerCase())) {
     return err("Команда с таким названием уже есть");
@@ -555,6 +555,8 @@ export function getPublicGameState(game: Game): PublicGameState {
     teams: game.teams.map((t) => ({
       id: t.id,
       name: t.name,
+      size: t.size,
+      badge: teamBadge(t),
       score: t.score,
       connected: t.connected,
     })),

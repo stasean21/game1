@@ -1,4 +1,4 @@
-import {canPlay,enter,memberFor,publicMembers,syncTeam,type Enter} from "./phone";
+import {canPlay,enter,memberFor,publicMembers,type Enter} from "./phone";
 import {hostFinal,submitFinal,closeWriting} from "./final";
 import { packs } from "./routes/packs";
 import path from "path";
@@ -263,7 +263,6 @@ function broadcastGameState(game: Game) {
       if(!m.socketId||socketTeamMap.get(m.socketId)?.teamId!==t.id)continue;
       io.to(m.socketId).emit("phone:state",{
         gameId:game.id,teamId:t.id,id:m.id,captain:m.id===t.roster.captain,members,
-        code:members&&m.id===t.roster.captain?t.roster.code:undefined
       });
     }
   }
@@ -636,25 +635,13 @@ io.on("connection", (socket) => {
   // ── Игрок ────────────────────────────────────────────────────────────────
 
   socket.on("phone:ping",(ack)=>{if(typeof ack==="function")ack(Date.now())});
-  onGame("phone:list",async ({gameId}:{gameId:string},_time,ack)=>{
+  onGame("phone:enter",async(p:Enter,_now,ack)=>{
     if(typeof ack!=="function")return;
-    const game=await store.getGame(gameId);
-    if(!game||game.status!=="LOBBY")return ack({error:game?"Игра уже началась":"Игра не найдена"});
-    ack({teams:game.teams.filter(t=>t.roster).map(({id,name})=>({id,name}))});
-  });
-
-  let failures=0, retryAt=0;
-  onGame("phone:enter",async(p:Enter,now,ack)=>{
-    if(typeof ack!=="function")return;
-    if(now<retryAt)return ack({error:"Повторите через минуту"});
     if(socketTeamMap.has(socket.id))return ack({error:"Устройство уже подключено"});
     const game=await store.getGame(p.gameId);
     if(!game)return ack({error:"Игра не найдена",gone:true});
     const result=await enter(game,p,socket.id,joinTeam);
-    if(!result.team){
-      if(p.code && ++failures>=5){retryAt=now+60000;failures=0}
-      return ack(result);
-    }
+    if(!result.team)return ack(result);
     const {team,member,previous}=result;
     if(previous&&previous!==socket.id){
       const old=io.sockets.sockets.get(previous);
@@ -669,7 +656,7 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  onGame("phone:lobby",async(p:{gameId:string;teamId:string;token:string;action:string;target?:string;ready?:boolean},_time,ack)=>{
+  onGame("phone:lobby",async(p:{gameId:string;teamId:string;token:string;action:string;ready?:boolean},_time,ack)=>{
     if(typeof ack!=="function")return;
     const game=await store.getGame(p.gameId);
     const team=game?.teams.find(t=>t.id===p.teamId);
@@ -677,10 +664,7 @@ io.on("connection", (socket) => {
     if(!game||game.status!=="LOBBY"||!team?.roster||!m)return ack(false);
     if(p.action==="test")return ack(true);
     if(p.action==="ready"&&typeof p.ready==="boolean")m.ready=p.ready;
-    else if(p.action==="captain"&&team.roster.captain===m.id&&team.roster.members.some(x=>x.id===p.target&&x.socketId)){
-      team.roster.captain=p.target!;
-      syncTeam(team);
-    }else return ack(false);
+    else return ack(false);
     await persistenceService.saveGame(game);
     ack(true);
     broadcastGameState(game);

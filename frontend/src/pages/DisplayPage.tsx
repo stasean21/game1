@@ -113,6 +113,7 @@ export function DisplayPage() {
             <h1>{g.title || "Присоединяйтесь к игре"}</h1>
             <QRCodeSVG className="qr" value={playerUrl} size={260} level="M" />
             <b>{playerUrl}</b>
+            <small>Один телефон на команду · {g.teams.length} из {g.maxTeams} команд</small>
           </>
         )}
         {g.status === "THEME_SELECTION" && (
@@ -196,8 +197,8 @@ export function DisplayPage() {
             }
             key={t.id}
           >
-            <Avatar i={i} />
-            {t.name}
+            <Avatar i={i} badge={t.badge} />
+            <span className="teamName">{t.name}</span>
             <b>{fmt(t.score)}</b>
           </div>
         ))}

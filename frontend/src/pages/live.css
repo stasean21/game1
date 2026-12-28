@@ -941,3 +941,7 @@ body:has(.live-host, .audience) {
   @media(max-width:600px){.roundTable {font-size:clamp(13px,3.8vw,16px)}}
 }
 .audience .roundTable {max-width:65vw}
+
+.audience footer {align-items:stretch}
+.audience .score .teamName {min-width:0;overflow-wrap:anywhere;line-height:1.13;text-wrap:balance;font-size:1.45vw}
+.live-host .team b, .live-host .event, .live-host dialog span, .live-host h2, .live-host .outcome {min-width:0;overflow-wrap:anywhere;white-space:normal}

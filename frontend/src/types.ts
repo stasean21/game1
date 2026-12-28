@@ -32,6 +32,8 @@ export type PublicGameState = {
   teams: {
     id: string;
     name: string;
+    size?: number;
+    badge?: { avatar: string; color: string };
     score: number;
     connected: boolean;
   }[];

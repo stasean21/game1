@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Game, Team, LobbyMember } from "./types";
 
 import { persistenceService } from "./services/PersistenceService";
@@ -10,22 +10,25 @@ type Member = Pick<
   token: string;
   socketId?: string;
 };
-export type Roster = { code: string; captain: string; members: Member[] };
+export type Roster = { captain: string; members: Member[] };
 export type Enter = {
   gameId: string;
   token: string;
   teamName?: string;
   teamId?: string;
-  code?: string;
-  name?: string;
   avatar?: string;
   color?: string;
   size?: number;
 };
 
+export function teamBadge(team: Team) {
+  const remote = team.roster?.members.find(m => m.id === team.roster?.captain);
+  if (remote) return { avatar: remote.avatar, color: remote.color };
+}
+
 export function publicMembers(team: Team): LobbyMember[] {
   return (
-    team.roster?.members.map(
+    team.roster?.members.filter(m => m.id === team.roster?.captain).map(
       ({ name, id, color, avatar, ready, socketId }) => ({
         name,
         id,
@@ -42,12 +45,12 @@ export function publicMembers(team: Team): LobbyMember[] {
 export function syncTeam(team: Team) {
   const r = team.roster!;
   team.socketId = r.members.find((m) => m.id === r.captain)?.socketId;
-  team.connected = r.members.some((m) => m.socketId);
+  team.connected = !!team.socketId;
 }
 
 export function memberFor(team: Team, sid: string, token: string) {
   return team.roster?.members.find(
-    (m) => m.socketId === sid && m.token === token,
+    (m) => m.id === team.roster?.captain && m.socketId === sid && m.token === token,
   );
 }
 
@@ -72,6 +75,9 @@ export async function enter(
   for (const t of game.teams) {
     const m = t.roster?.members.find((v) => v.token === p.token);
     if (m) {
+      // Для старых игр с несколькими устройствами сохраняем пульт капитана.
+      if (m.id !== t.roster?.captain)
+        return { error: "У команды уже есть пульт", gone: true };
       const previous = m.socketId;
       m.socketId = sid;
       syncTeam(t);
@@ -79,19 +85,18 @@ export async function enter(
       return { team: t, member: m, previous };
     }
   }
-  if (!p.name && !p.teamName)
+  if (p.teamId) return { error: "У команды уже есть пульт" };
+  if (!p.teamName)
     return { error: "Команда больше не доступна", gone: true };
   if (game.status !== "LOBBY") return { error: "Игра уже началась" };
-  const name = typeof p.name === "string" ? p.name.trim().normalize("NFC") : "";
+  const name = typeof p.teamName === "string" ? p.teamName.trim().normalize("NFC") : "";
   if (
-    !name ||
-    name.length > 24 ||
     !["★", "◆", "▲", "●", "✦"].includes(p.avatar ?? "") ||
     !["#076bef", "#854fea", "#009c77", "#f78430", "#eb467e"].includes(
       p.color ?? "",
     )
   )
-    return { error: "Проверьте имя, аватар и цвет" };
+    return { error: "Проверьте значок и цвет команды" };
   const member: Member = {
     id: randomUUID(),
     token: p.token,
@@ -101,25 +106,7 @@ export async function enter(
     ready: false,
     socketId: sid,
   };
-  if (p.teamId) {
-    const team = game.teams.find((t) => t.id === p.teamId);
-    if (!team?.roster || !p.code || p.code !== team.roster.code)
-      return { error: "Проверьте код команды" };
-    if (team.size && team.roster.members.length >= team.size)
-      return { error: "В команде нет свободных мест" };
-    if (
-      team.roster.members.some(
-        (m) => m.name.toLowerCase() === name.toLowerCase(),
-      )
-    )
-      return { error: "Это имя уже занято в команде" };
-    team.roster.members.push(member);
-    syncTeam(team);
-    await persistenceService.saveGame(game);
-    return { team, member };
-  }
   const roster = {
-    code: String(randomInt(100000, 1000000)),
     captain: member.id,
     members: [member],
   };

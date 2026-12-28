@@ -8,18 +8,14 @@ export type Identity = {
   gameId: string;
   teamId: string;
   id: string;
-  code?: string;
   captain: boolean;
   members?: LobbyMember[];
 };
 export type Signup = {
   teamName: string;
-  name: string;
   avatar: string;
   color: string;
   size?: number;
-  teamId?: string;
-  code?: string;
 };
 const colors = ["#076bef", "#854fea", "#009c77", "#f78430", "#eb467e"];
 const avatars = ["★", "◆", "▲", "●", "✦"];
@@ -124,47 +120,11 @@ export function PhoneJoin({
   error: string | null;
   enter: (data: Signup) => void;
 }) {
-  const [select, setSelect] = useState(false);
   const [teamName, setTeamName] = useState("");
-  const [name, setName] = useState("");
-  const [size, setSize] = useState("");
+  const [size, setSize] = useState<number>();
   const [avatar, setAvatar] = useState(avatars[0]);
   const [color, setColor] = useState(colors[0]);
-  const [code, setCode] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [choices, setChoices] = useState<{ id: string; name: string }[]>([]);
-  const [notice, setNotice] = useState("");
   const navigate = useNavigate();
-  useEffect(() => {
-    if (!select || !online) return;
-    let live = true;
-    const refresh = () =>
-      socket
-        .timeout(4000)
-        .emit(
-          "phone:list",
-          { gameId },
-          (
-            err: Error | null,
-            data: { teams?: typeof choices; error?: string },
-          ) => {
-            if (!live) return;
-            setNotice(
-              err
-                ? "Нет ответа от сервера"
-                : (data.error ??
-                    (data.teams?.length ? "" : "Пока нет доступных команд")),
-            );
-            setChoices(data?.teams ?? []);
-          },
-        );
-    refresh();
-    const id = setInterval(refresh, 6000);
-    return () => {
-      live = false;
-      clearInterval(id);
-    };
-  }, [select, gameId, online]);
   return (
     <form
       className={s.join}
@@ -173,12 +133,9 @@ export function PhoneJoin({
         if (online && !joining)
           enter({
             teamName,
-            name: name.trim() || teamName.trim(),
             avatar,
             color,
-            size: !select && size ? Number(size) : undefined,
-            teamId: select ? teamId : undefined,
-            code: select ? code : undefined,
+            size,
           });
       }}
     >
@@ -190,88 +147,21 @@ export function PhoneJoin({
         ‹ Игра {gameId}
       </button>
       <h1>Ваша команда</h1>
-      <div className={s.segment}>
-        {["Создать", "Выбрать"].map((label, i) => (
-          <button
-            type="button"
-            key={label}
-            aria-pressed={select === !!i}
-            onClick={() => setSelect(!!i)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {select ? (
-        <>
-          <label>
-            Команда
-            <select
-              required
-              value={teamId}
-              onChange={(e) => setTeamId(e.target.value)}
-            >
-              <option value="">Выберите команду</option>
-              {choices.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {notice && <small>{notice}</small>}
-          <label>
-            Код команды от капитана
-            <input
-              required
-              inputMode="numeric"
-              placeholder="6 цифр"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-        </>
-      ) : (
-        <label>
-          Название команды
-          <input
-            required
-            maxLength={24}
-            placeholder="Знатоки"
-            value={teamName}
-            onChange={(e) => setTeamName(e.target.value)}
-          />
-        </label>
-      )}
       <label>
-        Ваше имя
-        <input
-          required={select}
-          maxLength={24}
-          value={name}
-          placeholder={
-            select ? "Имя" : teamName || "По умолчанию название команды"
-          }
-          onChange={(e) => setName(e.target.value)}
-        />
+        <span className={s.split}>Название команды <small>{Array.from(teamName).length} / 25</small></span>
+        <input required placeholder="Знатоки" value={teamName}
+          onChange={e => setTeamName(Array.from(e.target.value.normalize("NFC")).slice(0, 25).join(""))} />
       </label>
-      {!select && (
-        <label>
-          Сколько вас в команде?
-          <input
-            type="number"
-            min={1}
-            step={1}
-            max={2147483647}
-            placeholder="Необязательно"
-            value={size}
-            onChange={(e) => setSize(e.target.value)}
-          />
-        </label>
-      )}
-      <b>Аватар и цвет</b>
+      <div>
+        <b>Сколько вас в команде?</b>
+        <div className={s.count}>
+          <button type="button" aria-label="Уменьшить" disabled={!size} onClick={() => setSize(size && size > 1 ? size - 1 : undefined)}>−</button>
+          <input type="number" aria-label="Число участников" placeholder="Необязательно"
+            min={1} max={2147483647} value={size ?? ""} onChange={e => setSize(e.target.value ? Number(e.target.value) : undefined)} />
+          <button type="button" aria-label="Увеличить" disabled={size === 2147483647} onClick={() => setSize((size ?? 0) + 1)}>+</button>
+        </div>
+      </div>
+      <b>Значок и цвет команды</b>
       <div className={s.picks}>
         {avatars.map((a) => (
           <button
@@ -302,14 +192,13 @@ export function PhoneJoin({
           </button>
         ))}
       </div>
+      <small>Один телефон на всю команду</small>
       {error && <p role="alert">{error}</p>}
       <button
         disabled={
           joining ||
           !online ||
-          (select
-            ? !teamId || !name.trim() || code.length !== 6
-            : !teamName.trim())
+          !teamName.trim()
         }
       >
         {joining ? "Подключаемся…" : online ? "Войти в игру" : "Нет связи"}
@@ -338,7 +227,7 @@ export function PhoneLobby({
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const ready = me.members?.find((m) => m.id === me.id)?.ready;
-  function act(action: string, target?: string) {
+  function act(action: string) {
     if (!online || pending || !socket.connected) return;
     setPending(true);
     const start = Date.now();
@@ -351,7 +240,6 @@ export function PhoneLobby({
           teamId: me.teamId,
           token,
           action,
-          target,
           ready: !ready,
         },
         (err: Error | null, ok: boolean) => {
@@ -375,43 +263,8 @@ export function PhoneLobby({
           {online ? (lag ? "Слабая связь" : "На связи") : "Нет связи"}
         </small>
       </div>
-      <h1>{team}</h1>
-      {me.code && (
-        <div className={s.invite}>
-          <small>Код команды</small>
-          <strong>
-            {me.code.slice(0, 3)} {me.code.slice(3)}
-          </strong>
-          <small>Сообщите его только своей команде</small>
-        </div>
-      )}
-      {me.members?.map((m) => (
-        <div key={m.id} className={s.member}>
-          <i style={{ background: m.color }}>{m.avatar}</i>
-          <span>
-            <b>
-              {m.name}
-              {m.id === me.id ? " · вы" : ""}
-            </b>
-            <small>
-              {m.captain ? "Капитан · " : ""}
-              {!m.online ? "Нет связи" : m.ready ? "Готов" : "Ожидание"}
-            </small>
-          </span>
-          {me.captain && !m.captain && m.online && (
-            <button
-              className={s.link}
-              disabled={!online || pending}
-              onClick={() => {
-                if (confirm("Назначить капитаном " + m.name + "?"))
-                  act("captain", m.id);
-              }}
-            >
-              Назначить
-            </button>
-          )}
-        </div>
-      ))}
+      <h1 className={s.teamTitle}>{team}</h1>
+      <small>Этот телефон — пульт всей команды</small>
       {"vibrate" in navigator && (
         <label className={s.split}>
           Вибрация
@@ -427,7 +280,7 @@ export function PhoneLobby({
       </button>
       {note && <small role="status">{note}</small>}
       <button disabled={!online || pending} onClick={() => act("ready")}>
-        {ready ? "Готов ✓ · Отменить" : "Я готов"}
+        {ready ? "Готовы ✓ · Отменить" : "Мы готовы"}
       </button>
     </section>
   );

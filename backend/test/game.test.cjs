@@ -106,46 +106,43 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   const guest=await connect();
   assert.ok((await guest.timeout(timeout).emitWithAck("host:createGame",{})).error);
   const Cookie=await register("first@example.org");
-  await t.test("Состав, капитан, проба кнопки и повторный вход с телефона",async()=>{
+  await t.test("Один пульт на команду, проба кнопки и повторный вход",async()=>{
     const h=await connect(Cookie), a=await connect(), b=await connect(), spectator=await connect();
     const credentials=await h.timeout(timeout).emitWithAck("host:createGame",{title:"Телефоны",allThemes:themes()});
     const {gameId}=credentials;
     const enter=(s,details)=>s.timeout(timeout).emitWithAck("phone:enter",{gameId,...details});
     const receive=s=>once(s,"phone:state",{signal:AbortSignal.timeout(timeout)}).then(([data])=>data);
-    const profile={teamName:"Орбита",name:"Иван",token:"a".repeat(48),color:"#076bef",avatar:"★"};
+    const profile={teamName:"Ш".repeat(25),size:4,token:"a".repeat(48),color:"#076bef",avatar:"★"};
     const owner=receive(a);
     const first=await enter(a,profile);
     const {teamId}=first;
-    const {code}=await owner;
-    assert.match(code,/^\d{6}$/);
+    assert.equal((await owner).code,undefined);
     const screen=state(spectator);
     spectator.emit("display:join",{gameId});
     const snapshot=await screen;
     assert.equal(snapshot.lobbyMembers,undefined);
     assert.ok(!JSON.stringify(snapshot).includes(profile.token));
-    const details={...profile,teamId,token:"b".repeat(48),name:"Маша",code};
-    assert.ok((await enter(b,{...details,code:"000000"})).error);
-    const invited=receive(b);
-    const second=await enter(b,details);
-    assert.equal(second.teamId,teamId);
-    assert.equal((await invited).code,undefined);
+    assert.equal(snapshot.teams[0].size,4);
+    assert.equal(snapshot.teams[0].name,profile.teamName);
+    const details={...profile,teamId,token:"b".repeat(48)};
+    assert.ok((await enter(b,details)).error);
+    assert.ok((await enter(b,{...profile,token:details.token})).error);
     const action=(s,token,action,extra={})=>s.timeout(timeout).emitWithAck("phone:lobby",{gameId,teamId,token,action,...extra});
-    assert.ok(await action(b,details.token,"test"));
+    assert.ok(await action(a,profile.token,"test"));
     assert.equal(await db.scoreEvent.count({where:{gameId}}),0);
     const lobby=state(h);
-    assert.ok(await action(b,details.token,"ready",{ready:true}));
+    assert.ok(await action(a,profile.token,"ready",{ready:true}));
     const view=await lobby;
-    assert.equal(view.lobbyMembers[teamId][1].ready,true);
-    assert.ok(!JSON.stringify(view).includes(details.token));
-    assert.equal(await action(b,details.token,"captain",{target:second.id}),false);
-    assert.ok(await action(a,profile.token,"captain",{target:second.id}));
+    assert.equal(view.lobbyMembers[teamId][0].ready,true);
+    assert.ok(!JSON.stringify(view).includes(profile.token));
+    assert.equal(await action(a,profile.token,"captain",{target:first.id}),false);
     const replacement=await connect();
     const privateState=receive(replacement);
-    assert.equal((await enter(replacement,{token:details.token})).id,second.id);
+    assert.equal((await enter(replacement,{token:profile.token})).id,first.id);
     const restored=await privateState;
-    assert.equal(restored.members.length,2);
+    assert.equal(restored.members.length,1);
     assert.ok(restored.captain);
-    assert.equal(await action(b,details.token,"test"),false);
+    assert.equal(await action(a,profile.token,"test"),false);
     const act=async(event,data={})=>{
       const update=state(h);
       h.emit("host:"+event,{...credentials,...data});
@@ -155,7 +152,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     await act("selectThemes",{themeIds:["t0","t1","t2","t3","t4"]});
     await act("startRound");
     const opened=await act("openQuestion",{themeId:"t0",questionId:"q0-0"});
-    const payload={gameId,teamId,questionId:"q0-0",deadline:opened.currentQuestion.deadline,joinToken:details.token};
+    const payload={gameId,teamId,questionId:"q0-0",deadline:opened.currentQuestion.deadline,joinToken:profile.token};
     const reject=once(replacement,"error",{signal:AbortSignal.timeout(timeout)});
     replacement.emit("player:buzz",{...payload,deadline:payload.deadline-1});
     assert.equal((await reject)[0].code,"BUZZ_REJECTED");
@@ -251,7 +248,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   display.emit("display:join", { gameId });
   assert.equal((await waiting).status, "LOBBY");
   const invalidTeam = await connect();
-  for (const teamName of ["", "  ", 42, "А".repeat(25)]) {
+  for (const teamName of ["", "  ", 42, "А".repeat(26)]) {
     const response = await invalidTeam.timeout(timeout).emitWithAck("player:join", { gameId, teamName, size:3 });
     assert.equal(response.ok, false);
     assert.ok(response.error);
@@ -791,14 +788,16 @@ test("Черновики сохраняются, старт требует по�
   assert.ok(!validSelection(game, ["t1"]));
 });
 
-test("Имена команд ограничены 24 символами, эквивалентные имена совпадают", async (t) => {
+test("Имена команд ограничены 25 символами, эквивалентные имена совпадают", async (t) => {
   t.mock.method(persistenceService, "saveGame", async () => {});
   const game = { id: "game", status: "LOBBY", settings: defaultSettings, teams: [] };
   assert.ok((await joinTeam(game, "  Ёж  ", "a")).ok);
   assert.equal((await joinTeam(game, "Е\u0308Ж", "b")).ok, false);
-  assert.equal((await joinTeam(game, "я".repeat(25), "c")).ok, false);
-  assert.ok((await joinTeam(game, "я".repeat(24), "d")).ok);
-  assert.equal(game.teams.length, 2);
+  assert.equal((await joinTeam(game, "я".repeat(26), "c")).ok, false);
+  assert.ok((await joinTeam(game, "я".repeat(25), "d")).ok);
+  assert.ok((await joinTeam(game, "Третья", "e")).ok);
+  assert.equal((await joinTeam(game, "Четвёртая", "f")).ok,false);
+  assert.equal(game.teams.length,3);
 });
 
 test("Учитывается время получения сигнала сервером, интервал не включает дедлайн", async (t) => {

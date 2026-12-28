@@ -1195,16 +1195,22 @@ function Editor({
           <small>
             Свободных мест · {Math.max(0, game.maxTeams - game.teams.length)}
           </small>
+          <div className="teamList">
           {game.teams.map((v) => (
             <div key={v.id} className="team row">
               <span
                 className={v.connected ? "online" : ""}
                 title={v.connected ? "На связи" : "Нет связи"}
               >
-                ●
+                {v.badge ? <b style={{color:v.badge.color}}>{v.badge.avatar}</b> : "●"}
               </span>
-              {v.name}
-              {game.lobbyMembers?.[v.id]?.length ? <span className="phoneRoster">{game.lobbyMembers[v.id].map(m=><small key={m.id}><b style={{color:m.color}}>{m.avatar}</b> {m.name}{m.captain?" · капитан":""} · {!m.online?"нет связи":m.ready?"готов":"ожидание"}</small>)}</span>:null}
+              <span className="phoneRoster">
+                <b>{v.name}</b>
+                <small>
+                  {v.size && <>{v.size} чел. · </>}
+                  {!v.connected ? "Нет связи" : game.lobbyMembers?.[v.id]?.[0]?.ready ? "Готовы" : "Ожидание"}
+                </small>
+              </span>
               <button
                 aria-label={"Удалить " + v.name}
                 onClick={() => remove(v.id)}
@@ -1218,6 +1224,7 @@ function Editor({
               + Тестовая команда
             </button>
           )}
+          </div>
           <small className="push">{blocked}</small>
           <button
             className="blue"
