@@ -26,7 +26,7 @@ import {
   removeTeam,
   adjustScore,
 } from "./gameEngine";
-import { editorRevision, validateEditorThemes } from "./gameValidation";
+import { classicGrid, isClassic, editorRevision, validateEditorThemes } from "./gameValidation";
 import { inGameOrder } from "./gameQueue";
 import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
@@ -200,7 +200,7 @@ app.get("/api/games/:gameId/editor", async (req, res) => {
     return res.json({
       title: game.title,
       allThemes: game.allThemes,
-      classic: Boolean(game.packId && game.allThemes.length === 20),
+      classic: isClassic(game),
       revision: editorRevision(game.allThemes, game.title),
       settings: {
         roundsCount: game.settings.roundsCount,
@@ -231,9 +231,7 @@ app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
     }
     const validationError = validateEditorThemes(allThemes, req.body?.draft === true);
     if (validationError) return res.status(400).json({ error: validationError });
-    if (game.packId && game.allThemes.length === 20 &&
-        (allThemes.length !== 20 || allThemes.some((t: import("./types").Theme) =>
-          t.questions.length !== 5 || t.questions.some((q,i) => q.price !== (i+1)*100)))) {
+    if (isClassic(game) && !classicGrid(allThemes)) {
       return res.status(400).json({error:"В классическом пакете 20 тем по пять вопросов с автоматической ценой"});
     }
     game.title = title.trim();
@@ -378,9 +376,41 @@ io.on("connection", (socket) => {
     socket.emit("game:state", getHostGameState(game));
   });
 
+  // Только сохранённый вопрос и только на уже подключённом табло.
+  onGame("host:preview", async (payload: {gameId:string; hostToken:string; questionId:string; revision:string}, _time, callback) => {
+    if (typeof callback !== "function") return;
+    const game = await store.getGame(payload.gameId);
+    if (!game || game.status !== "LOBBY" || game.hostToken !== payload.hostToken ||
+        payload.revision !== editorRevision(game.allThemes, game.title)) {
+      return callback("Обновите редактор и сохраните изменения.");
+    }
+    const theme = game.allThemes.find(t => t.questions.some(q => q.id === payload.questionId));
+    const q = theme?.questions.find(q => q.id === payload.questionId);
+    if (!theme || !q?.text.trim()) return callback("Сначала заполните вопрос.");
+    const room = "display:" + game.id;
+    if (!io.sockets.adapter.rooms.get(room)?.size) return callback("Сначала откройте общий экран.");
+    io.to(room).emit("display:preview", { gameId:game.id, title:theme.title, text:q.text,
+      image:q.media?.type==="image" ? q.media.url : q.mediaType==="image" ? q.mediaUrl : undefined });
+    callback("Вопрос отправлен на табло на 20 секунд.");
+  });
+
   onGame("host:startGame", async (payload: { gameId: string; hostToken: string; revision?: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
+    if (game.status==="LOBBY" && game.hostToken===payload.hostToken) {
+      for (const theme of game.allThemes) {
+        for (const [i,q] of theme.questions.entries()) {
+          const url = q.media?.url ?? q.mediaUrl;
+          if (!q.media && !q.mediaType && !url) continue;
+          if (typeof url !== "string" || !/^\/uploads\/[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(url) ||
+              !await fs.promises.stat(path.join(uploadsDir,path.basename(url))).then(f=>f.isFile(),()=>false)) {
+            socket.emit("error",{code:"START_FAILED",questionId:q.id,
+              message:"Вложение недоступно · "+theme.title+" · вопрос "+(i+1)+". Замените или удалите файл."});
+            return;
+          }
+        }
+      }
+    }
     const result = await startGame(game, payload.hostToken, payload.revision);
     if (!result.ok) { socket.emit("error", { code: "START_FAILED", message: result.error }); return; }
     console.log(`[host] started game ${game.id}`);

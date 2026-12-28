@@ -1,3 +1,4 @@
+import "./editorFont.css";
 import {
   useEffect,
   useRef,
@@ -146,7 +147,6 @@ export function Library() {
   const [filter, choose] = useState(0);
   const [search, query] = useState("");
   const [current, select] = useState("");
-  const [page, change] = useState(0);
   const [cell, edit] = useState({ i: 0, j: 0 });
   useEffect(() => {
     const controller = new AbortController();
@@ -178,12 +178,10 @@ export function Library() {
   }
   function open(p: Pack, mode: Panel) {
     select(p.id);
-    change(Math.floor((gap(p)?.i ?? 0) / 5));
     display(mode);
   }
   function pick(i: number, j: number) {
     edit({ i, j });
-    change(Math.floor(i / 5));
     display("edit");
   }
   async function run(fn: () => Promise<void>) {
@@ -517,41 +515,40 @@ export function Library() {
                   value={count(selected)}
                   max={selected.topics.length * 5}
                 />
-                <Tabs
-                  names={Array.from(
-                    { length: selected.topics.length / 5 },
-                    (_, i) => i * 5 + 1 + "–" + (i * 5 + 5),
-                  )}
-                  value={page}
-                  change={change}
-                />
-                {selected.topics.slice(page * 5, page * 5 + 5).map((t, k) => {
-                  const i = page * 5 + k;
-                  return (
-                    <div className="topic" key={i}>
-                      <button className="theme" onClick={() => pick(i, 0)}>
-                        {t.name || "Тема " + (i + 1)}
-                      </button>
-                      {t.items.map((q, j) => (
+                <div className="packList">
+                  {selected.topics.map((t, i) => {
+                    return (
+                      <div className="topic" key={i}>
                         <button
-                          key={j}
-                          aria-label={
-                            (t.name || "Тема " + (i + 1)) +
-                            (selected.topics.length === 20
-                              ? " · вопрос " + (j + 1)
-                              : " за " + q.price)
-                          }
-                          title={q.type}
-                          className={t.name && filled(q) ? "" : "missing"}
-                          onClick={() => pick(i, j)}
+                          className="theme"
+                          title={t.name}
+                          onClick={() => pick(i, 0)}
                         >
-                          {selected.topics.length === 20 ? j + 1 : q.price}
-                          {q.type !== types[0] ? " *" : ""}
+                          {t.name || "Тема " + (i + 1)}
                         </button>
-                      ))}
-                    </div>
-                  );
-                })}
+                        {t.items.map((q, j) => (
+                          <button
+                            key={j}
+                            aria-label={
+                              (t.name || "Тема " + (i + 1)) +
+                              (selected.topics.length === 20
+                                ? " · вопрос " + (j + 1)
+                                : " за " + q.price)
+                            }
+                            title={q.type}
+                            className={
+                              t.name.trim() && filled(q) ? "" : "missing"
+                            }
+                            onClick={() => pick(i, j)}
+                          >
+                            {selected.topics.length === 20 ? j + 1 : q.price}
+                            {q.type !== types[0] ? " *" : ""}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
                 <p>
                   {selected.topics.some((t) =>
                     t.items.some((q) => q.type !== types[0]),

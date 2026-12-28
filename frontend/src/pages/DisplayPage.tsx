@@ -14,6 +14,7 @@ import "../animations.css";
 export function DisplayPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
+  const [preview,setPreview]=useState<{title:string;text:string;image?:string}>();
   const [error, setError] = useState<string | null>(null);
   const prevStateRef = useRef<PublicGameState | null>(null);
   const sounds = useSounds();
@@ -22,7 +23,15 @@ export function DisplayPage() {
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
 
   useEffect(() => {
+    let timer:number|undefined;
+    socket.on("display:preview",(item:{gameId:string;title:string;text:string;image?:string})=>{
+      if(item.gameId!==gameId)return;
+      setPreview(item);
+      window.clearTimeout(timer);
+      timer=window.setTimeout(()=>setPreview(undefined),20000);
+    });
     function joinRoom() {
+      setPreview(undefined);
       prevStateRef.current = null;
       setError(null);
       if (gameId) socket.emit("display:join", { gameId });
@@ -57,6 +66,8 @@ export function DisplayPage() {
 
     return () => {
       socket.off("connect", joinRoom);
+      window.clearTimeout(timer);
+      socket.off("display:preview");
       socket.off("game:state");
       socket.off("error");
       socket.disconnect();
@@ -92,7 +103,12 @@ export function DisplayPage() {
         </span>
       </header>
       <section className={revealed ? "revealed" : ""}>
-        {g.status === "LOBBY" && (
+        {g.status==="LOBBY" && preview && <>
+          <div className="topic">Предпросмотр · {preview.title}</div>
+          <h1>{preview.text}</h1>
+          {preview.image&&<img className="media" alt="Иллюстрация к вопросу" src={preview.image}/>}
+        </>}
+        {g.status === "LOBBY" && !preview && (
           <>
             <h1>{g.title || "Присоединяйтесь к игре"}</h1>
             <QRCodeSVG className="qr" value={playerUrl} size={260} level="M" />

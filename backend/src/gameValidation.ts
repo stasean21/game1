@@ -93,3 +93,13 @@ export function validSelection(game: Game, ids: unknown): boolean {
     new Set(ids).size === ids.length &&
     ids.every(id => !game.usedThemeIds.includes(id) && game.allThemes.some(t => t.id === id));
 }
+
+// Старые произвольные поля могли иметь 20 тем, но фиксированные цены во всех раундах.
+export function isClassic(game: Game) {
+  return game.allThemes.length === 20 && game.settings.roundPrices[2]?.[0] === 200;
+}
+
+export function classicGrid(themes: Theme[]) {
+  return themes.length === 20 && themes.every(t => t.questions.length === 5 &&
+    t.questions.every((q,i) => q.price === (i+1)*100));
+}

@@ -6,7 +6,7 @@ import { store } from "./store";
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
-import { validateStart, validSelection } from "./gameValidation";
+import { classicGrid, isClassic, validateStart, validSelection } from "./gameValidation";
 
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
@@ -128,7 +128,7 @@ export async function createGame(title: string, allThemes: Game["allThemes"], ow
     allThemes,
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
-    settings: packId && allThemes.length === 20 ? {
+    settings: classicGrid(allThemes) ? {
       ...defaultSettings,
       roundPrices: {
         1: [100, 200, 300, 400, 500],
@@ -181,7 +181,7 @@ export async function startRound(game: Game, hostToken: string): Promise<Result>
   if (!validSelection(game, selected) || selected.length !== game.settings.themesPerRound) {
     return err(`Выберите ровно ${game.settings.themesPerRound} тем`);
   }
-  if (game.packId && game.allThemes.length === 20) {
+  if (isClassic(game)) {
     for (const theme of game.allThemes) {
       if (!selected.includes(theme.id)) continue;
       theme.questions.forEach((q,i) => { q.price = game.settings.roundPrices[game.currentRound][i]; });
@@ -540,6 +540,7 @@ export function getPublicGameState(game: Game): PublicGameState {
     title: game.title,
     status: game.status,
     currentRound: game.currentRound,
+    maxTeams:game.settings.maxTeams,
     roundsCount: game.settings.roundsCount,
     teams: game.teams.map((t) => ({
       id: t.id,

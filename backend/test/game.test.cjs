@@ -340,6 +340,22 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).revision, revision);
   assert.equal((await request("/api/games"))[0].status, "LOBBY");
+  const previewEvent=once(display,"display:preview",{signal:AbortSignal.timeout(timeout)});
+  const previewMessage=await host.timeout(timeout).emitWithAck("host:preview",{
+    ...credentials,revision,questionId:full[0].questions[0].id
+  });
+  assert.match(previewMessage,/20 секунд/);
+  const [preview]=await previewEvent;
+  assert.equal(preview.text,full[0].questions[0].text);
+  assert.equal(preview.answer,undefined);
+  assert.deepEqual(Object.keys(preview).filter(key=>!["gameId","title","text","image"].includes(key)),[]);
+  const broken=structuredClone(full);
+  broken[0].questions[0].media.url="/uploads/missing-test.png";
+  const missing=await save({revision,allThemes:broken});
+  assert.equal(missing.status,200);
+  const missingRev=(await missing.json()).revision;
+  await rejectedCommand("startGame",{revision:missingRev},"START_FAILED");
+  assert.equal((await save({revision:missingRev,allThemes:full})).status,200);
   let selection = await act("startGame", "THEME_SELECTION", { revision });
   await rejectedCommand("selectThemes", { themeIds: Array(5).fill("t0") }, "SELECT_FAILED");
   await rejectedCommand("selectThemes", { themeIds: null }, "SELECT_FAILED");
@@ -885,10 +901,10 @@ test("Тайм-аут списывает ставку один раз, проп�
   assert.equal(skip.teams[0].score,500);
 });
 
-test("Классика · любые пять тем из 20, цены определяются раундом, пять тем остаются", async t=>{
+for(const packId of [undefined,"pack"])test("Классика · "+(packId?"из библиотеки":"с нуля")+" · любые пять тем из 20, цены определяются раундом, пять тем остаются", async t=>{
   t.mock.method(require("../dist/store").store, "createGame", async()=>{});
   t.mock.method(persistenceService, "saveGame", async()=>{});
-  const g=await engine.createGame("Тест",themes(),"owner","pack");
+  const g=await engine.createGame("Тест",themes(),"owner",packId);
   const key=g.hostToken;
   g.teams=[{id:"a",score:0,joinToken:"a"}];
   assert.ok((await engine.startGame(g,key)).ok);
@@ -996,4 +1012,14 @@ test("Финал после перезапуска закрывает проср
  assert.equal(finalView(game).solution,undefined);
  assert.ok(command("key")&&command("show"));
  assert.equal(finalView(game).shown.answer,undefined);
+});
+
+test("Редактор сохраняет старые поля и отличает их от классической сетки",()=>{
+  const {classicGrid,isClassic}=require("../dist/gameValidation");
+  const field=themes();
+  assert.ok(classicGrid(field));
+  assert.ok(!classicGrid(field.slice(0,15)));
+  assert.ok(!isClassic({allThemes:field,settings:defaultSettings}));
+  field[19].questions[4].price=600;
+  assert.ok(!classicGrid(field));
 });

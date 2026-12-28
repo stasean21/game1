@@ -657,3 +657,14 @@ body:has(.library dialog[open]) {
     margin: 12px 0;
   }
 }
+
+.organizer .library .packList {
+  max-height: 45dvh;
+  overflow:auto;
+  scrollbar-width:thin;
+  margin:16px 0;
+  .topic {grid-template-columns:minmax(0,1fr) repeat(5,11%);gap:clamp(3px,1vw,8px)}
+  .topic button {height:44px;padding:0;min-width:0;overflow:hidden}
+  .topic .theme {display:block;text-overflow:ellipsis;white-space:nowrap}
+  .topic .missing {background:#f3f5f8}
+}

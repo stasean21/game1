@@ -19,6 +19,7 @@ export type QuestionMedia = {
 };
 
 export type PublicGameState = {
+  maxTeams: number;
   final?: FinalView;
   turnTeamId?: string;
   nextTeamId?: string;
