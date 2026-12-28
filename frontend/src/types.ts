@@ -19,6 +19,7 @@ export type QuestionMedia = {
 };
 
 export type PublicGameState = {
+  lobbyMembers?:Record<string,LobbyMember[]>;
   maxTeams: number;
   final?: FinalView;
   turnTeamId?: string;
@@ -84,4 +85,9 @@ export type FinalView = {
  solution?:string;
  shown?:{id:string;stake:number;answer?:string;correct?:boolean};
  winner?:string;
+};
+
+export type LobbyMember = {
+  id:string; name:string; avatar:string; color:string;
+  ready:boolean; online:boolean; captain:boolean;
 };

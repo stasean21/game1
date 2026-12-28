@@ -16,6 +16,7 @@ function serializeTeam(team: Team) {
     color: team.color ?? null,
     connected: team.connected,
     joinToken: team.joinToken,
+    rosterJson:team.roster ? JSON.stringify(team.roster) : null,
     socketId: team.socketId ?? null,
     joinedAt: BigInt(team.joinedAt), // number → bigint (Date.now() ms)
   };
@@ -30,6 +31,7 @@ function deserializeTeam(row: PrismaTeamRow): Team {
     color: row.color ?? undefined,     // null → undefined
     connected: row.connected,
     joinToken: row.joinToken,
+    roster:row.rosterJson ? JSON.parse(row.rosterJson) : undefined,
     socketId: row.socketId ?? undefined, // null → undefined
     joinedAt: Number(row.joinedAt),    // bigint → number
   };

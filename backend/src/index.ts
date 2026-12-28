@@ -1,3 +1,4 @@
+import {canPlay,enter,memberFor,publicMembers,syncTeam,type Enter} from "./phone";
 import {hostFinal,submitFinal,closeWriting} from "./final";
 import { packs } from "./routes/packs";
 import path from "path";
@@ -255,6 +256,17 @@ function broadcastGameState(game: Game) {
   const hostRoom = `host:${game.id}`;
   io.to(`game:${game.id}`).except(hostRoom).emit("game:state", getPublicGameState(game));
   io.to(hostRoom).emit("game:state", getHostGameState(game));
+  for(const t of game.teams){
+    if(!t.roster)continue;
+    const members=game.status==="LOBBY"?publicMembers(t):undefined;
+    for(const m of t.roster.members){
+      if(!m.socketId||socketTeamMap.get(m.socketId)?.teamId!==t.id)continue;
+      io.to(m.socketId).emit("phone:state",{
+        gameId:game.id,teamId:t.id,id:m.id,captain:m.id===t.roster.captain,members,
+        code:members&&m.id===t.roster.captain?t.roster.code:undefined
+      });
+    }
+  }
   for (const entry of game.final?.entries ?? []) {
     const sid=game.teams.find(t=>t.id===entry.id)?.socketId;
     if(sid && socketTeamMap.get(sid)?.teamId===entry.id)
@@ -279,7 +291,7 @@ function startBuzzerTimer(gameId: string, deadline: number) {
       broadcastGameState(game);
       return;
     }
-    if (!game || game.status !== "BUZZER_OPEN") return;
+    if (!game || game.status !== "BUZZER_OPEN" || game.currentQuestionState?.buzzerDeadline!==deadline) return;
     console.log(`[timer] question burned by timeout in game ${gameId}`);
     await burnQuestion(game);
     broadcastGameState(game);
@@ -429,16 +441,18 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  onGame("player:final",async (payload:{gameId:string;teamId:string;joinToken:string;action:string;value:unknown},receivedAt)=>{
+  onGame("player:final",async (payload:{gameId:string;teamId:string;joinToken:string;action:string;value:unknown},receivedAt,ack)=>{
     const game=await store.getGame(payload.gameId);
     const team=game?.teams.find(t=>t.id===payload.teamId);
-    if(!game || !team || team.socketId!==socket.id || team.joinToken!==payload.joinToken ||
+    if(!game || !team || team.socketId!==socket.id || !canPlay(team,socket.id,payload.joinToken) ||
        !submitFinal(game,team.id,payload.action,payload.value,receivedAt)){
+      if(typeof ack==="function")ack(false);
       socket.emit("error",{code:"FINAL_FAILED",message:"Не удалось принять ставку или ответ. Проверьте данные и время."});
       return;
     }
     game.updatedAt=Date.now();
     await persistenceService.saveGame(game);
+    if(typeof ack==="function")ack(true);
     if(game.final?.phase==="closed")clearBuzzerTimer(game.id);
     broadcastGameState(game);
   });
@@ -621,6 +635,57 @@ io.on("connection", (socket) => {
 
   // ── Игрок ────────────────────────────────────────────────────────────────
 
+  socket.on("phone:ping",(ack)=>{if(typeof ack==="function")ack(Date.now())});
+  onGame("phone:list",async ({gameId}:{gameId:string},_time,ack)=>{
+    if(typeof ack!=="function")return;
+    const game=await store.getGame(gameId);
+    if(!game||game.status!=="LOBBY")return ack({error:game?"Игра уже началась":"Игра не найдена"});
+    ack({teams:game.teams.filter(t=>t.roster).map(({id,name})=>({id,name}))});
+  });
+
+  let failures=0, retryAt=0;
+  onGame("phone:enter",async(p:Enter,now,ack)=>{
+    if(typeof ack!=="function")return;
+    if(now<retryAt)return ack({error:"Повторите через минуту"});
+    if(socketTeamMap.has(socket.id))return ack({error:"Устройство уже подключено"});
+    const game=await store.getGame(p.gameId);
+    if(!game)return ack({error:"Игра не найдена",gone:true});
+    const result=await enter(game,p,socket.id,joinTeam);
+    if(!result.team){
+      if(p.code && ++failures>=5){retryAt=now+60000;failures=0}
+      return ack(result);
+    }
+    const {team,member,previous}=result;
+    if(previous&&previous!==socket.id){
+      const old=io.sockets.sockets.get(previous);
+      old?.emit("phone:replaced");
+      old?.leave("game:"+game.id);
+      socketTeamMap.delete(previous);
+    }
+    if(!socket.connected){await setTeamDisconnected(game,socket.id);broadcastGameState(game);return}
+    socketTeamMap.set(socket.id,{gameId:game.id,teamId:team.id});
+    socket.join("game:"+game.id);
+    ack({teamId:team.id,id:member.id,captain:team.roster!.captain===member.id});
+    broadcastGameState(game);
+  });
+
+  onGame("phone:lobby",async(p:{gameId:string;teamId:string;token:string;action:string;target?:string;ready?:boolean},_time,ack)=>{
+    if(typeof ack!=="function")return;
+    const game=await store.getGame(p.gameId);
+    const team=game?.teams.find(t=>t.id===p.teamId);
+    const m=team&&memberFor(team,socket.id,p.token);
+    if(!game||game.status!=="LOBBY"||!team?.roster||!m)return ack(false);
+    if(p.action==="test")return ack(true);
+    if(p.action==="ready"&&typeof p.ready==="boolean")m.ready=p.ready;
+    else if(p.action==="captain"&&team.roster.captain===m.id&&team.roster.members.some(x=>x.id===p.target&&x.socketId)){
+      team.roster.captain=p.target!;
+      syncTeam(team);
+    }else return ack(false);
+    await persistenceService.saveGame(game);
+    ack(true);
+    broadcastGameState(game);
+  });
+
   onGame(
     "player:join",
     async (
@@ -658,15 +723,21 @@ io.on("connection", (socket) => {
 
   onGame(
     "player:buzz",
-    async (payload: { gameId: string; teamId: string; joinToken: string }, receivedAt) => {
+    async (payload: { gameId: string; teamId: string; joinToken: string; questionId?:string; deadline?:number }, receivedAt, ack) => {
       const game = await store.getGame(payload.gameId);
       if (!game) return;
-      const result = await handleBuzz(game, payload.teamId, payload.joinToken, receivedAt);
+      const team=game.teams.find(t=>t.id===payload.teamId);
+      if(!team||!canPlay(team,socket.id,payload.joinToken)||
+          (team.roster&&(payload.questionId!==game.currentQuestionState?.questionId||payload.deadline!==game.currentQuestionState?.buzzerDeadline))){
+        socket.emit("error",{code:"BUZZ_REJECTED",message:"Сигнал недоступен"});return;
+      }
+      const result = await handleBuzz(game, payload.teamId, team.joinToken, receivedAt);
       if (!result.ok) {
         socket.emit("error", { code: "BUZZ_REJECTED", message: result.error });
         return;
       }
       clearBuzzerTimer(game.id);
+      if(typeof ack==="function")ack(true);
       console.log(`[player] buzz accepted: team ${payload.teamId} in game ${game.id}`);
       broadcastGameState(game);
     }

@@ -1,3 +1,4 @@
+import {publicMembers,syncTeam,type Roster} from "./phone";
 import {prepareFinal,finalView} from "./final";
 import { enterSelection, roundView } from "./rounds";
 import { decide, part, startClock, type Decision } from "./special";
@@ -62,7 +63,7 @@ function verifyHost(game: Game, hostToken: string): { ok: false; error: string }
 
 type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 
-export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number): Promise<JoinResult> {
+export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number, roster?:Roster): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
   if (typeof teamName !== "string") return err("Введите название команды");
@@ -81,6 +82,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string, s
     score: 0,
     connected: true,
     joinToken: generateToken(),
+    roster,
     socketId,
     size,
     joinedAt: now,
@@ -94,7 +96,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string, s
 export async function reconnectTeam(game: Game, teamId: string, joinToken: string, socketId: string): Promise<JoinResult> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
-  if (team.joinToken !== joinToken) return err("Неверный joinToken");
+  if (team.roster || team.joinToken !== joinToken) return err("Неверный joinToken");
   team.connected = true;
   team.socketId = socketId;
   game.updatedAt = Date.now();
@@ -103,6 +105,14 @@ export async function reconnectTeam(game: Game, teamId: string, joinToken: strin
 }
 
 export async function setTeamDisconnected(game: Game, socketId: string): Promise<boolean> {
+  for(const t of game.teams){
+    const player=t.roster?.members.find(m=>m.socketId===socketId);
+    if(!player)continue;
+    player.socketId=undefined;
+    syncTeam(t);
+    await persistenceService.saveGame(game);
+    return true;
+  }
   const team = game.teams.find((t) => t.socketId === socketId);
   if (!team) return false;
   team.connected = false;
@@ -592,6 +602,7 @@ function buildCurrentQuestion(game: Game) {
 
 export function getHostGameState(game: Game): PublicGameState {
   const state = getPublicGameState(game);
+  if(game.status==="LOBBY")state.lobbyMembers=Object.fromEntries(game.teams.map(t=>[t.id,publicMembers(t)]));
   state.recentAnswers = game.scoreEvents.filter(e => e.reason !== "MANUAL_ADJUSTMENT")
     .sort((a,b) => b.createdAt - a.createdAt).slice(0, 3).map(({teamId, delta}) => ({teamId, delta}));
   const q = state.currentQuestion;

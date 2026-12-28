@@ -64,6 +64,7 @@ export class GameRecoveryService {
     for (const team of game.teams) {
       team.connected = false;
       team.socketId = undefined;
+      for(const m of team.roster?.members??[])m.socketId=undefined;
     }
     if(game.status==="FINAL" && game.final?.phase==="writing" && game.final.deadline){
       if(game.final.deadline<=Date.now())closeWriting(game);

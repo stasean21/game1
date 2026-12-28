@@ -170,3 +170,24 @@
   color: #0766db;
   text-align: center;
 }
+.page {font-family:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.join {width:min(88%,390px);gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.join h1 {font-weight:700;letter-spacing:-.03em}
+.join small {display:block;color:#626d80;font-size:15px;line-height:1.35}
+.join label {font-weight:600}
+.join input,.join select {color:#151925;background:#f0f3f8;width:100%;margin-top:8px;min-width:0;font-family:inherit;font-weight:400;border:none;border-radius:14px;padding:14px;font-size:17px}
+.join input.code {font-size:30px;text-align:center;letter-spacing:.2em}
+.join .segment,.split,.member,.picks {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.join .segment {background:#edf0f5;padding:4px;border-radius:15px}
+.join .segment button {background:none;color:#606b7f;padding:10px}
+.join .segment button[aria-pressed=true]{color:#171a24;background:white;box-shadow:0 2px 6px #0001;border-radius:11px}
+.join button.light {color:#0065dd;background:#edf4ff}
+.join button.link,.blue {color:#066ada;text-align:left;background:none;padding:0;width:auto}
+.join .picks button,.member i {width:44px;height:44px;border-radius:50%;font:600 21px/1 system-ui;display:grid;place-items:center;padding:0;background:#f0f4fa;color:white;flex:none}
+.join .picks button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}
+.member span {flex:1;min-width:0}
+.member i {font-size:18px}
+.invite {padding:18px;border-radius:18px;background:#f0f4fa}
+.invite strong {display:block;font-size:30px;letter-spacing:.06em;margin:6px 0}
+.join .split input {width:22px;height:22px;margin:0;accent-color:#076bef}
+.connection[data-link=weak]::before {background:#ed9200}

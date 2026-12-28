@@ -1204,6 +1204,7 @@ function Editor({
                 ●
               </span>
               {v.name}
+              {game.lobbyMembers?.[v.id]?.length ? <span className="phoneRoster">{game.lobbyMembers[v.id].map(m=><small key={m.id}><b style={{color:m.color}}>{m.avatar}</b> {m.name}{m.captain?" · капитан":""} · {!m.online?"нет связи":m.ready?"готов":"ожидание"}</small>)}</span>:null}
               <button
                 aria-label={"Удалить " + v.name}
                 onClick={() => remove(v.id)}

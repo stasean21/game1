@@ -50,6 +50,7 @@ export type Theme = {
 };
 
 export type Team = {
+  roster?:import("./phone").Roster;
   id: string;
   gameId: string;
   name: string;
@@ -144,6 +145,7 @@ export type Game = {
 };
 
 export type PublicGameState = {
+  lobbyMembers?:Record<string,LobbyMember[]>;
   maxTeams: number;
   final?: FinalView;
   turnTeamId?: string;
@@ -216,4 +218,9 @@ export type FinalView = {
  solution?:string;
  shown?:{id:string;stake:number;answer?:string;correct?:boolean};
  winner?:string;
+};
+
+export type LobbyMember = {
+  id:string; name:string; avatar:string; color:string;
+  ready:boolean; online:boolean; captain:boolean;
 };

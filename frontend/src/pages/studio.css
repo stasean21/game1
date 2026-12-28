@@ -1031,3 +1031,4 @@ body:has(.studio) {
 .studio .legacyGrid .fieldRow button:nth-child(n+8){grid-column:3/span 2}
 .studio .editorTitle .back {width:44px;height:44px;padding:0}
 .studio .editorTitle .small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio .lobby .team:has(.phoneRoster){flex-wrap:wrap;max-width:100%}.studio .phoneRoster{display:grid;order:5;gap:6px;flex-basis:100%}

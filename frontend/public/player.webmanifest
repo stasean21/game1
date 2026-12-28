@@ -1,0 +1,9 @@
+{
+  "name":"Своя игра · Пульт команды","short_name":"Своя игра","lang":"ru",
+  "id":"/player","scope":"/player","start_url":"/player","display":"standalone",
+  "background_color":"#ffffff","theme_color":"#ffffff",
+  "icons":[
+    {"src":"/phone192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/phone512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
