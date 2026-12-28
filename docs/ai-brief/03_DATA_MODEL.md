@@ -1,6 +1,6 @@
 # Модель данных
 
-Для MVP можно хранить всё в памяти backend-процесса. Позже эту модель можно перенести в SQLite/PostgreSQL.
+Состояние игры хранится в SQLite. Полные типы описаны в [backend/src/types.ts](../../backend/src/types.ts).
 
 ## GameStatus
 
@@ -13,7 +13,7 @@ export type GameStatus =
   | "BUZZER_OPEN"
   | "PLAYER_ANSWERING"
   | "ANSWER_RESULT"
-  | "QUESTION_CLOSED"
+  | "ANSWER_REVEALED"
   | "ROUND_BREAK"
   | "GAME_OVER";
 ```

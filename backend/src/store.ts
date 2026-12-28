@@ -11,6 +11,10 @@ const repo = new GameRepository(prisma);
 
 export const store = {
 
+  async createGame(game: Game): Promise<void> {
+    await repo.create(game);
+  },
+
   async getGame(id: string): Promise<Game | undefined> {
     const game = await repo.findById(id);
     return game ?? undefined;

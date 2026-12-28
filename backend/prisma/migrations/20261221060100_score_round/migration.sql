@@ -1,0 +1,1 @@
+ALTER TABLE "ScoreEvent" ADD COLUMN "round" INTEGER;

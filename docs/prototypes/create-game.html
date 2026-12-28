@@ -1,0 +1,1240 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Своя игра · Студия</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f5f8;
+      color: #16181d;
+      font:
+        16px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+      letter-spacing: -0.02em;
+      color-scheme: light;
+      --blue: #076bed;
+      --gray: #657080;
+      --line: #e6e9ef;
+    }
+    main,
+    nav {
+      width: min(1160px, 93%);
+      margin: auto;
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    nav,
+    .row,
+    button,
+    .ico,
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav {
+      height: 74px;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+      letter-spacing: inherit;
+      border: 0;
+      border-radius: 13px;
+      color: inherit;
+    }
+    button,
+    .ico,
+    .logo {
+      justify-content: center;
+    }
+    button {
+      background: #edf0f5;
+      padding: 12px 18px;
+      font-weight: 600;
+      cursor: pointer;
+      transition:
+        background 0.16s,
+        transform 0.15s;
+    }
+    button:hover {
+      filter: brightness(0.97);
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus,
+    textarea:focus {
+      outline: 3px solid #007aff38;
+      box-shadow: 0 0 0 1px var(--blue);
+    }
+    .logo {
+      background: var(--blue);
+      color: white;
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+    }
+    .logo svg {
+      width: 26px;
+      height: 26px;
+    }
+    nav strong {
+      font-size: 21px;
+      letter-spacing: -0.045em;
+    }
+    nav .role {
+      border-left: 1px solid #dbdfe6;
+      margin-left: 8px;
+      padding-left: 18px;
+      color: var(--gray);
+    }
+    small,
+    .small {
+      font-size: 14px;
+      color: var(--gray);
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .push {
+      margin-left: auto;
+    }
+    nav button {
+      font-size: 14px;
+      padding: 10px 15px;
+      margin-left: 10px;
+    }
+    .plain {
+      background: transparent;
+      padding: 6px;
+      color: var(--blue);
+      font-size: 15px;
+    }
+    .blue {
+      background: var(--blue);
+      color: white;
+    }
+    .blue:hover {
+      background: #005fd6;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 38px;
+      letter-spacing: -0.05em;
+    }
+    h2 {
+      font-size: 24px;
+      letter-spacing: -0.04em;
+    }
+    h3 {
+      font-size: 19px;
+      letter-spacing: -0.035em;
+    }
+    .top {
+      margin: 37px 0 26px;
+    }
+    .top .small {
+      margin-top: 7px;
+      font-size: 16px;
+    }
+    .card,
+    dialog {
+      background: white;
+      border-radius: 26px;
+      box-shadow:
+        0 3px 14px #25375906,
+        0 1px 3px #25375909;
+      outline: 1px solid #182a5006;
+      overflow: hidden;
+      padding: 32px;
+      min-width: 0;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.12fr 1fr;
+      gap: 24px;
+    }
+    input,
+    textarea {
+      background: #f3f5f8;
+      width: 100%;
+      padding: 15px 17px;
+      line-height: 1.4;
+      outline: none;
+      min-width: 0;
+    }
+    input::placeholder,
+    textarea::placeholder {
+      color: #858c9b;
+    }
+    label,
+    .label {
+      display: block;
+      font-weight: 600;
+      margin: 0 0 11px;
+    }
+    #title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+    }
+    .space {
+      margin-top: 30px;
+    }
+    .choice {
+      background: white;
+      border: 1px solid #dfe3eb;
+      border-radius: 18px;
+      padding: 18px;
+      width: 100%;
+      text-align: left;
+      justify-content: start;
+      gap: 15px;
+      margin: 10px 0;
+    }
+    .choice[aria-pressed="true"] {
+      background: #f3f8ff;
+      border-color: #147afa;
+      box-shadow: inset 0 0 0 1px #147afa;
+    }
+    .ico {
+      height: 44px;
+      width: 44px;
+      border-radius: 14px;
+      background: #eef1f6;
+      color: #596478;
+      flex-shrink: 0;
+    }
+    .ico svg {
+      width: 23px;
+      height: 23px;
+    }
+    .choice[aria-pressed="true"] .ico {
+      background: #dfedff;
+      color: var(--blue);
+    }
+    .choice small {
+      display: block;
+      margin-top: 3px;
+    }
+    .radio {
+      height: 21px;
+      width: 21px;
+      border-radius: 50%;
+      border: 1.6px solid #ced5e1;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .radio svg {
+      display: none;
+      width: 15px;
+      height: 15px;
+    }
+    .choice[aria-pressed="true"] .radio {
+      color: white;
+      background: var(--blue);
+      border: none;
+    }
+    .choice[aria-pressed="true"] svg {
+      display: block;
+    }
+    .cover {
+      aspect-ratio: 16/9;
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      border-radius: 19px;
+      background: linear-gradient(
+        148deg,
+        #112267 5%,
+        #2652ca 50%,
+        #61bfff 83%,
+        #c2edff
+      );
+      color: white;
+      display: flex;
+      justify-content: center;
+      flex-direction: column;
+      padding: 7%;
+      container-type: inline-size;
+    }
+    .cover > svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+    }
+    .cover h2 {
+      font-size: 9cqw;
+      line-height: 1.02;
+      max-width: 54%;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      letter-spacing: -0.055em;
+    }
+    .cover .mark {
+      position: absolute;
+      top: 10%;
+      font-size: 3.3cqw;
+      font-weight: 600;
+      gap: 7px;
+    }
+    .mark svg {
+      width: 4.7cqw;
+      height: 4.7cqw;
+    }
+    .cover p {
+      font-size: 3.3cqw;
+      margin-top: 4%;
+      color: #e0eaff;
+    }
+    .preview {
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+    }
+    .preview > .row {
+      margin-bottom: 20px;
+    }
+    .preview .plain {
+      background: #f0f3f8;
+      color: #455062;
+      border-radius: 11px;
+      padding: 9px;
+    }
+    .rules {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin: 28px 0 10px;
+      text-align: center;
+    }
+    .rules > div + div {
+      border-left: 1px solid var(--line);
+    }
+    .rules b {
+      display: block;
+      font-size: 26px;
+      letter-spacing: -0.04em;
+      margin-bottom: 3px;
+    }
+    .form,
+    .edit {
+      display: flex;
+      flex-direction: column;
+    }
+    .bottom {
+      border-top: 1px solid var(--line);
+      padding-top: 23px;
+      margin-top: auto;
+    }
+    .bottom button {
+      height: 51px;
+    }
+    .hint {
+      margin: 20px 0 0;
+      justify-content: center;
+      color: #717b8b;
+      font-size: 14px;
+    }
+    .hint svg {
+      width: 16px;
+    }
+    .editor {
+      grid-template-columns: 322px minmax(0, 1fr);
+      align-items: start;
+    }
+    .left {
+      padding: 22px 18px;
+    }
+    .tabs {
+      display: flex;
+      background: #eff1f5;
+      padding: 4px;
+      border-radius: 14px;
+      gap: 3px;
+    }
+    .tabs button {
+      flex: 1;
+      background: transparent;
+      color: var(--gray);
+      font-size: 14px;
+      padding: 10px 4px;
+      white-space: nowrap;
+      border-radius: 11px;
+    }
+    .tabs button.on {
+      background: white;
+      color: #171a22;
+      box-shadow: 0 1px 5px #1e294521;
+    }
+    .left h3 {
+      margin: 27px 10px 13px;
+    }
+    .topic {
+      background: white;
+      padding: 13px 10px;
+      width: 100%;
+      margin: 4px 0;
+      font-size: 16px;
+      justify-content: start;
+      gap: 12px;
+      text-align: left;
+    }
+    .topic .ico {
+      width: 37px;
+      height: 37px;
+      border-radius: 12px;
+    }
+    .topic .ico svg {
+      width: 21px;
+    }
+    .topic.on {
+      background: #eaf3ff;
+      color: #0066dc;
+    }
+    .topic .cut {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .topic small {
+      white-space: nowrap;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .topic .done {
+      color: #0e9653;
+    }
+    .track {
+      overflow: hidden;
+      background: #e8ecf1;
+      border-radius: 4px;
+      height: 7px;
+      margin: 13px 0 8px;
+      display: flex;
+      gap: 3px;
+    }
+    .track div {
+      background: #1679f8;
+      height: 100%;
+      flex: 1;
+    }
+    .track div.empty {
+      background: #e8ecf1;
+    }
+    .counter {
+      margin: 23px 10px 5px;
+      padding-top: 23px;
+      border-top: 1px solid var(--line);
+    }
+    .counter b {
+      font-size: 21px;
+      letter-spacing: -0.04em;
+    }
+    .edit {
+      padding: 29px 32px;
+    }
+    .themeName {
+      font-weight: 700;
+      font-size: 26px;
+      letter-spacing: -0.045em;
+      padding: 3px 6px;
+      margin-left: -6px;
+      background: transparent;
+      width: auto;
+      max-width: 85%;
+    }
+    .prices {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin: 21px 0 25px;
+    }
+    .prices button {
+      color: #596478;
+      background: #f2f4f8;
+      font-size: 18px;
+      height: 52px;
+      position: relative;
+      padding: 0;
+      gap: 6px;
+    }
+    .prices .on {
+      background: var(--blue);
+      color: white;
+    }
+    .prices i {
+      width: 6px;
+      height: 6px;
+      background: #23af69;
+      border-radius: 50%;
+    }
+    .prices .on i {
+      background: white;
+    }
+    .prices i.missing {
+      background: transparent;
+      border: 1px solid #aeb8c7;
+    }
+    .prices .on i.missing {
+      border-color: white;
+    }
+    .field {
+      margin-bottom: 20px;
+    }
+    .field label {
+      margin: 0;
+    }
+    .field .row {
+      margin-bottom: 10px;
+    }
+    .field textarea {
+      font-size: 19px;
+      line-height: 1.45;
+      resize: vertical;
+      min-height: 94px;
+      display: block;
+    }
+    .field input {
+      font-size: 18px;
+    }
+    .attach {
+      width: 100%;
+      border: 1.5px dashed #cdd6e3;
+      background: #fafbfd;
+      text-align: left;
+      padding: 14px;
+      justify-content: start;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .attach .ico {
+      color: var(--blue);
+      background: #eaf3ff;
+    }
+    .attach small {
+      display: block;
+      font-size: 13px;
+      margin-top: 3px;
+    }
+    .attach b {
+      overflow-wrap: anywhere;
+    }
+    .attach img {
+      height: 48px;
+      width: 62px;
+      object-fit: cover;
+      border-radius: 10px;
+    }
+    .edit .bottom {
+      padding-top: 19px;
+    }
+    .edit .bottom button {
+      height: 46px;
+    }
+    .saved {
+      font-size: 14px;
+      color: #516073;
+      gap: 6px;
+    }
+    .saved svg {
+      color: #169353;
+      width: 17px;
+    }
+    .back {
+      background: white;
+      padding: 11px;
+      border: 1px solid #e4e8ef;
+    }
+    .top > .back {
+      margin-right: 5px;
+    }
+    .editorTitle h1 {
+      font-size: 33px;
+      overflow-wrap: anywhere;
+    }
+    .editorTitle .small {
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .edit button.plain {
+      font-size: 14px;
+    }
+    .edit label small {
+      font-weight: 400;
+    }
+    .pen {
+      color: #687583;
+      background: #f2f4f8;
+      border-radius: 10px;
+      padding: 7px;
+    }
+    .pen svg {
+      width: 17px;
+      height: 17px;
+    }
+    dialog {
+      border: none;
+      width: min(760px, 94%);
+      padding: 24px;
+      max-height: 92dvh;
+      overflow: auto;
+      box-shadow: 0 30px 90px #0e234532;
+    }
+    dialog::backdrop {
+      background: #12254950;
+      backdrop-filter: blur(6px);
+    }
+    dialog .row:first-child {
+      margin-bottom: 20px;
+    }
+    dialog .cover {
+      margin-bottom: 0;
+    }
+    .screen {
+      background: linear-gradient(150deg, #e9f4ff, #f7f9fc 55%);
+      padding: 45px 28px;
+      border-radius: 21px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .screen h2 {
+      margin: 25px auto;
+      font-size: clamp(22px, 3vw, 34px);
+      max-width: 92%;
+      white-space: pre-line;
+    }
+    .screen img,
+    .screen video {
+      max-width: 90%;
+      max-height: 26vh;
+      border-radius: 12px;
+    }
+    .screen audio {
+      max-width: 100%;
+    }
+    .screen b {
+      color: var(--blue);
+    }
+    .screen h3 {
+      color: #13834e;
+      font-size: 28px;
+      margin-top: 15px;
+    }
+    dialog .blue {
+      margin: 20px auto 0;
+    }
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #16181d;
+      color: white;
+      padding: 14px 22px;
+      border-radius: 16px;
+      text-align: center;
+      z-index: 5;
+    }
+    #toast:empty {
+      display: none;
+    }
+    button:focus-visible {
+      outline-offset: 3px;
+    }
+    main {
+      padding-bottom: 32px;
+    }
+    @media (max-width: 980px) {
+      .editor {
+        grid-template-columns: 270px minmax(0, 1fr);
+      }
+      .edit,
+      .form,
+      .preview {
+        padding: 21px;
+      }
+      .editorTitle h1 {
+        font-size: 26px;
+      }
+      .edit .bottom button {
+        padding: 10px;
+      }
+      .choice {
+        padding: 13px;
+        gap: 9px;
+      }
+      .top {
+        margin-top: 24px;
+      }
+      .edit .bottom {
+        flex-wrap: wrap;
+      }
+    }
+    @media (max-width: 780px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .preview {
+        grid-row: 1;
+      }
+      .preview .rules {
+        margin: 18px 0 0;
+      }
+      .editorTitle {
+        flex-wrap: wrap;
+      }
+      .editorTitle .saved {
+        order: 4;
+        flex-basis: 100%;
+      }
+      .left {
+        padding: 14px;
+      }
+      .left h3 {
+        display: none;
+      }
+      #topics {
+        display: flex;
+        overflow: auto;
+        margin-top: 10px;
+      }
+      .topic {
+        width: auto;
+        flex-shrink: 0;
+      }
+      .topic .cut {
+        max-width: 120px;
+      }
+      .counter {
+        margin: 8px 0 0;
+        padding-top: 10px;
+      }
+      .counter b {
+        font-size: 16px;
+      }
+      .counter > small {
+        display: none;
+      }
+      .track {
+        margin: 7px 0 2px;
+      }
+      .edit {
+        padding: 18px;
+      }
+      .layout {
+        gap: 16px;
+      }
+      .card {
+        border-radius: 20px;
+      }
+      nav .role,
+      .navtext {
+        display: none;
+      }
+      .top h1 {
+        font-size: 27px;
+      }
+      .top .small {
+        font-size: 14px;
+      }
+      .bottom {
+        margin-top: 15px;
+      }
+      .bottom button {
+        padding: 10px;
+        font-size: 14px;
+      }
+      .prices {
+        gap: 6px;
+      }
+      .prices button {
+        font-size: 15px;
+      }
+      .themeName {
+        font-size: 22px;
+      }
+      .attach {
+        padding: 11px;
+      }
+      .editorTitle > div:nth-child(2) {
+        flex: 1;
+        min-width: 115px;
+      }
+      .editorTitle .blue {
+        padding: 12px;
+      }
+      .preview .row {
+        margin-bottom: 10px;
+      }
+      .form .space {
+        margin-top: 20px;
+      }
+      nav {
+        height: 62px;
+      }
+      nav strong {
+        font-size: 18px;
+      }
+      .hint {
+        align-items: flex-start;
+      }
+      .edit .bottom .plain {
+        padding: 6px;
+      }
+      .prices i {
+        width: 5px;
+        height: 5px;
+      }
+      .edit .bottom button {
+        flex: 1;
+      }
+      .edit .bottom button:last-child {
+        flex-basis: 100%;
+      }
+    }
+  </style>
+  <body>
+    <header><nav id="nav"></nav></header>
+    <main id="root"></main>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status"></div>
+    <script>
+      const paths = {
+        logo: "M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4",
+        grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+        file: "M5 3h9l5 5v13H5zM14 3v6h5M9 15h6m-3-3v6",
+        ok: "M4 12l5 5L20 6",
+        right: "M4 12h16m-7-7 7 7-7 7",
+        left: "M15 5l-7 7 7 7",
+        expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
+        tv: "M3 4h18v14H3zM8 21h8m-4-3v3",
+        lock: "M6 10h12q2 0 2 2v8H4v-8q0-2 2-2M8 10V7a4 4 0 1 1 8 0v3",
+        pen: "M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4",
+        close: "M6 6L18 18M6 18L18 6",
+        photo: "M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",
+        orb: "M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M5 10C-7 23 25 14 22 7q-1-2-5-1",
+        music:
+          "M9 17V5l11-2v12M9 9l11-2M9 17a3 3 0 1 1-3-3h3M20 15a3 3 0 1 1-3-3h3",
+        map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15",
+        science: "M9 3h6M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M7 15h10",
+        film: "M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4",
+        info: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 11v5m0-9v.1",
+        save: "M5 3h12l4 4v17H3V3zM8 3v6h8V3M8 21v-7h8v7",
+      };
+      const icon = (k) =>
+        '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[k] +
+        '"/></svg>';
+      const esc = (v) =>
+        String(v)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      const art = `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="orb" x1="0" x2=".6" y2="1"><stop stop-color="#fffdea"/><stop offset=".34" stop-color="#ffdec0"/><stop offset=".67" stop-color="#ff9b98"/><stop offset="1" stop-color="#ab78ef"/></linearGradient><clipPath id="disc"><circle cx="488" cy="142" r="79"/></clipPath></defs>
+${Array.from({ length: 75 }, (_, i) => '<circle cx="' + ((i * 137) % 640) + '" cy="' + ((i * i * 73) % 330) + '" r="' + ((i % 3) * 0.55 + 0.45) + '" fill="white" opacity=".65"/>').join("")}
+<path d="M338 38v17m-8-8h16m181 210v15m-7-8h14M598 50v20m-10-10h20M75 265v13m-7-7h14" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round"/>
+<g transform="rotate(-26 488 142)"><ellipse cx="488" cy="142" rx="145" ry="28" fill="none" stroke="#dacfff" stroke-width="7"/><circle cx="488" cy="142" r="79" fill="url(#orb)"/><g clip-path="url(#disc)" stroke="#ffedd9" fill="none" opacity=".35"><path stroke-width="15" d="M390 103q100 28 202 0M390 184q100 28 202 0"/><path stroke-width="4" d="M390 120q100 28 202 0M390 174q100 28 202 0"/></g><path d="M343 142a145 28 0 0 0 290 0" fill="none" stroke="#fff1df" stroke-width="7"/><ellipse cx="488" cy="142" rx="158" ry="36" fill="none" stroke="#fff" opacity=".5"/></g>
+<circle cx="356" cy="239" r="12" fill="#aedfff"/><path d="M0 315Q90 253 236 300T492 294T640 256V360H0" fill="#9cdfff"/><path d="M0 337Q107 271 228 318T481 319T640 287V360H0" fill="#619aff"/><path d="M0 297Q120 364 290 326T640 349V360H0" fill="#345ad4"/><path d="M0 321Q206 390 433 331T640 311V360H0" fill="#183caa"/></svg>`;
+    </script>
+    <script>
+      const data = [
+        [
+          "Звезда, ближайшая к Земле|Солнце",
+          "Красная планета Солнечной системы|Марс",
+          "Какая планета вращается вокруг своей оси дольше, чем вокруг Солнца?|Венера",
+          "Самый крупный спутник Юпитера|Ганимед",
+          "Какой спутник Сатурна имеет плотную атмосферу?|Титан",
+        ],
+        [
+          "Сколько струн у скрипки?|Четыре",
+          "Кто написал «Лебединое озеро»?|Пётр Чайковский",
+          "Как называется коллектив из пяти музыкантов?|Квинтет",
+          "Какой композитор написал «Лунную сонату»?|Людвиг ван Бетховен",
+          "Кто написал оперу «Кармен»?|Жорж Бизе",
+        ],
+        [
+          "Столица Италии|Рим",
+          "Самая высокая гора Земли над уровнем моря|Эверест",
+          "В какой стране находится Киото?|Япония",
+          "Столица Канады|Оттава",
+          "Какой пролив разделяет Азию и Северную Америку?|Берингов",
+        ],
+        [
+          "Формула воды|H₂O",
+          "Сколько костей обычно в скелете взрослого человека?|206",
+          "Каким символом обозначают золото?|Au",
+          "Как называется наука о грибах?|Микология",
+          "Какая частица переносит электромагнитное взаимодействие?|Фотон",
+        ],
+        [
+          "Кто снял «Титаник» 1997 года?|Джеймс Кэмерон",
+          "Как называется сценарий в рисунках?|Раскадровка",
+          "В каком городе вручают «Золотую пальмовую ветвь»?|Канны",
+          "Кто написал музыку к фильму «Интерстеллар»?|Ханс Циммер",
+          "Какая студия выпустила «Историю игрушек»?|Pixar",
+        ],
+      ];
+      const $ = (id) => document.getElementById(id);
+      const titles = ["Космос", "Музыка", "География", "Наука", "Кино"];
+      const palette = ["#076bed", "#ac4cdc", "#119e69", "#ef822a", "#df4275"],
+        symbols = ["orb", "music", "map", "science", "film"];
+      function init(example) {
+        return Array.from({ length: 15 }, (_, i) => ({
+          name: example && i < 5 ? titles[i] : "",
+          questions: Array.from({ length: 5 }, (_, j) => {
+            const [text, answer] =
+              example && i < 5 && i * 5 + j < 22
+                ? data[i][j].split("|")
+                : ["", ""];
+            return { price: (j + 1) * 100, text, answer };
+          }),
+        }));
+      }
+      let nameGame = "Вечер пятницы",
+        example = true,
+        topics = init(true),
+        r = 0,
+        t = 0,
+        j = 2,
+        dirty = true,
+        screen = "setup",
+        messageTimer;
+      const topic = () => topics[r * 5 + t],
+        question = () => topic().questions[j];
+      const complete = (group, q) =>
+        !!(
+          group.name.trim() &&
+          q.text.trim() &&
+          q.answer.trim() &&
+          Number.isInteger(q.price) &&
+          q.price > 0 &&
+          q.price <= 2147483647 &&
+          group.questions.filter((x) => x.price === q.price).length === 1
+        );
+      const count = (g) => g.questions.filter((q) => complete(g, q)).length;
+      function notify(msg) {
+        clearTimeout(messageTimer);
+        $("toast").textContent = msg;
+        messageTimer = setTimeout(() => ($("toast").textContent = ""), 2900);
+      }
+      function header() {
+        $("nav").innerHTML =
+          `<div class="logo">${icon("logo")}</div><strong>Своя игра</strong><span class="role">Ведущий</span><small class="push">Макет</small><button onclick="drafts()">${icon("save")} Черновики</button>`;
+      }
+      function cover() {
+        const title = nameGame.trim() || "Новая игра";
+        return `<div class="cover">${art}<div class="mark row">${icon("logo")} Своя игра</div><h2 style="font-size:${title.length > 24 ? 4.9 : title.length > 16 ? 6.7 : 10}cqw">${esc(title)}</h2><p>3 раунда · 75 вопросов</p></div>`;
+      }
+      function popup(title, body) {
+        $("modal").innerHTML =
+          `<div class="row"><h3>${title}</h3><button class="push pen" aria-label="Закрыть" onclick="modal.close()">${icon("close")}</button></div>${body}`;
+        $("modal").showModal();
+      }
+      function setup() {
+        screen = "setup";
+        header();
+        $("root").innerHTML =
+          `<div class="top"><h1>Новая игра</h1><p class="small">Дайте игре название и выберите, с чего начать.</p></div>
+ <div class="layout"><section class="card form">
+ <label for="title">Название игры</label><input id="title" placeholder="Например, Вечер пятницы" maxlength="40" value="${esc(nameGame)}" oninput="nameGame=this.value;dirty=true;$('art').innerHTML=cover();$('create').disabled=!nameGame.trim()">
+ <div class="label space">Содержание</div><div id="options"></div>
+ <div class="row bottom"><small>Шаг 1 из 2</small><button class="blue push" id="create" onclick="editor()" ${nameGame.trim() ? "" : "disabled"}>К вопросам ${icon("right")}</button></div>
+ </section>
+ <section class="card preview"><div class="row"><h3>Обложка игры</h3><button class="push plain" aria-label="Увеличить обложку" onclick="popup('Обложка игры',cover())">${icon("expand")}</button></div>
+ <div id="art">${cover()}</div><div class="rules"><div><b>3</b><small>раунда</small></div><div><b>5 × 5</b><small>поле раунда</small></div><div><b>30 с</b><small>на вопрос</small></div></div></section></div>
+ <div class="row hint">${icon("info")}Черновики макета хранятся только в этом браузере.</div>`;
+        choices();
+      }
+      function choices() {
+        $("options").innerHTML = ["С чистого листа", "С примерами вопросов"]
+          .map(
+            (title, i) =>
+              `<button class="choice" aria-pressed="${example === !!i}" onclick="choose(${i})"><span class="ico">${icon(i ? "grid" : "file")}</span><span>${title}<small>${i ? "5 тем и 22 вопроса для редактирования" : "Пустые темы во всех трёх раундах"}</small></span><i class="radio push">${icon("ok")}</i></button>`,
+          )
+          .join("");
+      }
+      function choose(i) {
+        if (example === !!i) return;
+        if (modified) {
+          popup(
+            "Заменить содержимое?",
+            `<p>Несохранённые изменения вопросов будут потеряны.</p><button class="blue" onclick="modified=false;modal.close();choose(${i})">Заменить</button>`,
+          );
+          return;
+        }
+        example = !!i;
+        topics = init(example);
+        r = t = 0;
+        j = example ? 2 : 0;
+        dirty = true;
+        choices();
+      }
+      let modified = false;
+      function changed() {
+        modified = dirty = true;
+        refresh();
+      }
+      function refresh() {
+        const n = topics.reduce((s, g) => s + count(g), 0);
+        $("saved").innerHTML = dirty
+          ? "Есть изменения"
+          : icon("ok") + "Черновик сохранён";
+        $("topics").innerHTML = topics
+          .slice(r * 5, r * 5 + 5)
+          .map(
+            (g, i) =>
+              `<button class="topic ${i === t ? "on" : ""}" onclick="go(${r},${i},0)"><span class="ico" style="color:${palette[i]};background:${palette[i]}16">${icon(symbols[i])}</span><span class="cut">${esc(g.name.trim() || "Тема " + (i + 1))}</span><small class="push ${count(g) === 5 ? "done" : ""}">${count(g) === 5 ? icon("ok") : count(g) + " / 5"}</small></button>`,
+          )
+          .join("");
+        $("progress").innerHTML =
+          `<div class="row"><b>${n} из 75</b><small class="push">${Math.round((n / 75) * 100)}%</small></div><div class="track">${topics.map((g) => '<div class="empty"><div style="width:' + count(g) * 20 + '%"></div></div>').join("")}</div><small>Готовых вопросов</small>`;
+        $("prices").innerHTML = topic()
+          .questions.map(
+            (q, i) =>
+              `<button class="${i === j ? "on" : ""}" onclick="go(${r},${t},${i})"><i class="${complete(topic(), q) ? "" : "missing"}"></i>${q.price}</button>`,
+          )
+          .join("");
+        $("prev").disabled = !r && !t && !j;
+      }
+      function go(a, b, c) {
+        r = a;
+        t = b;
+        j = c;
+        editor();
+      }
+      function jump(d) {
+        const x = r * 25 + t * 5 + j + d;
+        if (x === 75) {
+          check();
+          return;
+        }
+        if (x >= 0) go(Math.floor(x / 25), Math.floor((x % 25) / 5), x % 5);
+      }
+      function check() {
+        const i = topics.findIndex((g) => count(g) !== 5);
+        if (i === -1) {
+          popup(
+            "Все 75 вопросов готовы",
+            '<p>Набор заполнен. В макете можно сохранить его как черновик.</p><button class="blue" onclick="modal.close();save()">Сохранить</button>',
+          );
+          return;
+        }
+        go(
+          Math.floor(i / 5),
+          i % 5,
+          topics[i].questions.findIndex((q) => !complete(topics[i], q)),
+        );
+        notify("Заполните название темы, вопрос и ответ");
+      }
+      function editor() {
+        screen = "editor";
+        header();
+        const g = topic(),
+          q = question();
+        $("root").innerHTML =
+          `<div class="top row editorTitle"><button class="back" aria-label="Назад к настройкам" onclick="setup()">${icon("left")}</button>
+ <div><h1>${esc(nameGame)}</h1><div class="small">Редактор вопросов</div></div>
+ <div id="saved" class="row saved push"></div><button class="blue" style="gap:4px" onclick="save()">Сохранить<span class="navtext">черновик</span></button></div>
+ <div class="layout editor">
+ <aside class="card left"><div class="tabs">${[0, 1, 2].map((i) => `<button class="${i === r ? "on" : ""}" onclick="go(${i},0,0)">Раунд ${i + 1}</button>`).join("")}</div><h3>Темы раунда</h3><div id="topics"></div><div class="counter" id="progress"></div></aside>
+ <section class="card edit">
+ <div class="row"><input aria-label="Название темы" class="themeName" id="theme" size="${Math.max(4, Math.min(25, g.name.length || 14))}" maxlength="64" value="${esc(g.name)}" placeholder="Название темы" oninput="topic().name=this.value;this.size=Math.max(6,Math.min(25,this.value.length+2));changed()"><button aria-label="Переименовать тему" class="pen" onclick="$('theme').select()">${icon("pen")}</button>
+ <button class="plain push" aria-label="Предпросмотр" onclick="preview()">${icon("tv")}<span class="navtext">Предпросмотр</span></button></div>
+ <div id="prices" class="prices"></div>
+ <div class="field"><div class="row"><label for="text">Вопрос</label><button class="plain push" onclick="priceDialog()">${q.price} очков ${icon("pen")}</button></div>
+ <textarea id="text" rows="2" placeholder="Введите вопрос" oninput="question().text=this.value;changed()">${esc(q.text)}</textarea></div>
+ <div class="field"><div class="row"><label for="answer">Правильный ответ</label><small class="row push">${icon("lock")}<span class="navtext">До показа виден только вам</span></small></div><input id="answer" placeholder="Введите правильный ответ" value="${esc(q.answer)}" oninput="question().answer=this.value;changed()"></div>
+ <input hidden type="file" id="media" accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,video/mp4" onchange="attach(this.files[0])">
+ <div id="attachment"></div>
+ <div class="row bottom"><button id="prev" onclick="jump(-1)">${icon("left")} Назад</button><button class="plain" onclick="check()">К незаполненному</button><button class="blue push" onclick="jump(1)">${r === 2 && t === 4 && j === 4 ? "Проверить игру" : j === 4 ? "Следующая тема" : "Следующий вопрос"} ${icon("right")}</button></div>
+ </section></div>`;
+        refresh();
+        attachment();
+        $("topics")
+          .querySelector(".on")
+          .scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      function attachment() {
+        const m = question().media;
+        $("attachment").innerHTML =
+          `<div class="row"><button class="attach" onclick="$('media').click()">${m?.type.startsWith("image") ? '<img alt="" src="' + m.url + '">' : '<span class="ico">' + icon("photo") + "</span>"}<span><b>${m ? esc(m.name) : "Добавить медиа"}</b><small>${m ? "Нажмите для замены" : "Фото, аудио или видео"}</small></span></button>${m ? '<button aria-label="Удалить файл" style="margin-bottom:22px" onclick="delete question().media;changed();editor()">' + icon("close") + "</button>" : ""}</div>`;
+      }
+      function attach(file) {
+        if (!file) return;
+        const max = {
+          "image/jpeg": 10,
+          "image/webp": 10,
+          "image/png": 10,
+          "audio/mpeg": 20,
+          "audio/wav": 20,
+          "audio/x-wav": 20,
+          "video/mp4": 100,
+        }[file.type];
+        if (!max || file.size > max * 1048576) {
+          notify(
+            max
+              ? "Допустимый размер до " + max + " МБ"
+              : "Формат файла не поддерживается",
+          );
+          return;
+        }
+        question().media = {
+          url: URL.createObjectURL(file),
+          file,
+          type: file.type,
+          name: file.name,
+        };
+        changed();
+        attachment();
+      }
+      function priceDialog() {
+        popup(
+          "Стоимость вопроса",
+          `<input type="number" aria-label="Цена" id="price" value="${question().price}" min="1"><p style="color:#c72f3c;margin-top:12px" id="error"></p><button class="blue" onclick="setPrice()">Применить</button>`,
+        );
+      }
+      function setPrice() {
+        const v = +$("price").value;
+        if (
+          !Number.isInteger(v) ||
+          v < 1 ||
+          v > 2147483647 ||
+          topic().questions.some((q, i) => i !== j && q.price === v)
+        ) {
+          $("error").textContent =
+            "Укажите уникальную целую цену от 1 до 2 147 483 647";
+          return;
+        }
+        question().price = v;
+        modal.close();
+        changed();
+        editor();
+      }
+      function preview() {
+        const q = question(),
+          m = q.media;
+        const tag =
+          m?.type.split("/")[0] === "image" ? "img" : m?.type.split("/")[0];
+        popup(
+          "Экран зрителей",
+          `<div class="screen"><b>${esc(topic().name || "Тема")} · ${q.price} очков</b><h2>${esc(q.text || "Текст вопроса")}</h2>${m ? "<" + tag + ' controls src="' + m.url + '"></' + tag + ">" : ""}<h3 id="solution"></h3></div><button class="blue" onclick="$('solution').textContent=question().answer||'Ответ не заполнен';this.hidden=true;this.style.display='none'">Показать ответ</button>`,
+        );
+      }
+      $("modal").onclose = () => {
+        if (!$("modal").open) $("modal").replaceChildren();
+      };
+      let draftId = null;
+      async function storeDraft(method, arg) {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open("quiz-studio-prototype", 1);
+          req.onupgradeneeded = () =>
+            req.result.createObjectStore("games", { keyPath: "id" });
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result,
+              tx = db.transaction(
+                "games",
+                method === "put" ? "readwrite" : "readonly",
+              );
+            const op = tx.objectStore("games")[method](...arg);
+            tx.oncomplete = () => {
+              db.close();
+              resolve(op.result);
+            };
+            tx.onabort = () => reject(tx.error);
+          };
+        });
+      }
+      async function save() {
+        if (!nameGame.trim()) return;
+        draftId ??= Date.now();
+        const snapshot = { id: draftId, nameGame, topics, r, t, j, example };
+        dirty = false;
+        try {
+          await storeDraft("put", [snapshot]);
+          if (screen === "editor") refresh();
+          notify("Черновик сохранён в этом браузере");
+        } catch {
+          dirty = true;
+          notify("Браузер заблокировал локальное сохранение");
+        }
+      }
+      async function drafts() {
+        try {
+          const all = await storeDraft("getAll", []);
+          popup(
+            "Черновики",
+            all.length
+              ? '<div id="draftList"></div>'
+              : "<p>Сохранённых игр пока нет.</p>",
+          );
+          for (const d of all) {
+            const btn = document.createElement("button");
+            btn.className = "choice";
+            btn.textContent =
+              d.nameGame +
+              " · " +
+              d.topics.reduce((n, g) => n + count(g), 0) +
+              " из 75";
+            btn.onclick = () => {
+              if (
+                dirty &&
+                modified &&
+                !confirm("Открыть черновик без сохранения текущих изменений?")
+              )
+                return;
+              nameGame = d.nameGame;
+              draftId = d.id;
+              topics = d.topics;
+              r = d.r;
+              t = d.t;
+              j = d.j;
+              example = d.example;
+              for (const g of topics)
+                for (const q of g.questions)
+                  if (q.media) q.media.url = URL.createObjectURL(q.media.file);
+              dirty = false;
+              modified = true;
+              modal.close();
+              editor();
+            };
+            $("draftList").append(btn);
+          }
+        } catch {
+          notify("Локальные черновики недоступны");
+        }
+      }
+      setup();
+    </script>
+  </body>
+</html>

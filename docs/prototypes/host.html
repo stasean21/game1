@@ -1,0 +1,161 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Своя игра · Ведущий</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f8;color:#16181d;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.02em;--blue:#076bed;--gray:#687181}
+main,nav{width:min(1190px,93%);margin:auto}header{background:white;border-bottom:1px solid #e6e8ed}nav,.row,button,.flex,.avatar,.badge{display:flex;align-items:center;gap:10px}nav{height:74px}svg{width:20px;height:20px;flex-shrink:0}button{border:0;background:#edf0f5;justify-content:center;cursor:pointer;font:inherit;font-weight:600;letter-spacing:inherit;padding:12px 18px;border-radius:13px;color:inherit;transition:.15s}button:hover{filter:brightness(.95)}button:active{transform:scale(.98)}button:focus-visible{outline:3px solid #127afa;outline-offset:3px}button:disabled{cursor:default}
+.logo{background:var(--blue);color:white;width:36px;height:36px;border-radius:11px;display:grid;place-items:center}.logo svg{width:25px;height:25px}nav strong{font-size:21px;letter-spacing:-.045em}nav span{border-left:1px solid #dbdfe6;margin-left:8px;padding-left:18px;color:var(--gray)}small,.small{font-size:14px;color:var(--gray);font-weight:500}.push{margin-left:auto}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#21bb67;margin-right:7px}nav button{font-size:14px;padding:10px 15px;margin-left:15px}
+h1,h2,h3,p{margin:0}h1{font-size:36px;letter-spacing:-.05em}h1 span{color:#858c9a;font-weight:500;font-size:.7em}.top{margin:32px 0 23px}.meter{display:flex;gap:4px;width:230px}.meter i{height:9px;flex:1;background:#dce1ea;border-radius:4px}.meter .done{background:#1979f9}.meter .now{background:#89baff}
+.layout{display:grid;grid-template-columns: minmax(0,2.1fr) minmax(315px,1fr);gap:22px}article,aside{background:white;border-radius:26px;box-shadow:0 3px 14px #25375906,0 1px 3px #25375909;outline:1px solid #182a5006;overflow:hidden}article{display:flex;flex-direction:column;min-height:535px}
+.hero{position:relative;padding:34px 36px 0;background:linear-gradient(165deg,#eef6ff,white 65%);isolation:isolate;flex:1;overflow:hidden}.art{position:absolute;width:270px;height:205px;right:-25px;top:-35px;z-index:-1}
+.theme{color:#0566d8;font-weight:600;font-size:18px}.badge{background:#dfedff;border-radius:12px;font-size:15px;padding:6px 12px}.question{font-size:clamp(28px,2.65vw,38px);letter-spacing:-.043em;line-height:1.16;max-width:89%;margin:30px 0;font-weight:650;text-wrap:balance}.answer{padding:18px 22px;background:#f4f6fa;border-radius:17px;margin-bottom:28px}.answer svg{width:16px;height:16px}.answer b{display:block;font-size:25px;margin-top:8px;letter-spacing:-.035em}.actions{padding:25px 36px 32px;border-top:1px solid #e8ebf1}.avatar{width:46px;height:46px;justify-content:center;border-radius:15px;background:var(--bg);color:var(--fg)}.avatar svg{width:26px;height:26px}.actions .avatar{width:54px;height:54px;border-radius:18px}.actions h2{margin-top:3px;font-size:26px;letter-spacing:-.04em}.buttons{margin-top:23px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.buttons button{height:62px;font-size:19px;border-radius:17px}.buttons span{opacity:.9;font-size:17px;font-weight:500;border-left:1px solid #8080803d;padding-left:16px;margin-left:6px}.buttons .good span{border-color:#ffffff69}.good{color:white;background:#109b55}.bad{background:#ffedef;color:#d12535}
+aside{padding:28px;display:flex;flex-direction:column}h3{font-size:22px;letter-spacing:-.04em}.plain{background:transparent;color:var(--blue);font-size:14px;padding:6px}.teams{margin-top:12px}.team{padding:19px 0;gap:14px}.team+.team,.event+.event{border-top:1px solid #eef0f4}.team b{font-size:18px}.team strong{font-size:21px;font-variant-numeric:tabular-nums;letter-spacing:-.04em}.team .live{color:var(--blue)}.track{height:5px;border-radius:5px;background:#eff1f5;margin-top:9px;overflow:hidden}.track div{background:var(--fg);height:100%;border-radius:5px}.history{margin-top:auto;padding-top:22px;border-top:1px solid #e5e8ee}.history h3{font-size:17px;margin-bottom:9px}.event{padding:12px 0;font-size:15px}.event:last-child{padding-bottom:0}.positive{color:#10844b}.negative{color:#cc263a}
+footer{justify-content:center;margin:32px auto 18px}.switch{padding:4px;background:#e6e8ee;border-radius:14px;gap:0}.switch button{padding:9px 18px;color:#616b7b;font-size:14px;background:none;border-radius:11px}.switch .active{color:#171a22;background:white;box-shadow:0 2px 5px #14244b17}
+.board{padding:30px;justify-content:space-between;gap:15px}.grid{display:grid;grid-template-columns:1.8fr repeat(5,1fr);gap:9px;align-items:center}.grid button{font-size:20px;color:var(--blue);height:66px;background:#edf5ff;padding:0}.grid button:disabled{background:#f6f7fa;color:#bbc2cd}.grid b{font-size:17px}.grid button:enabled:hover,.blue{background:var(--blue);color:white}.clock{font-size:38px;letter-spacing:-.05em;font-weight:600;font-variant-numeric:tabular-nums;color:var(--blue)}.timer{height:8px;margin:18px 0;background:#e8edf5;border-radius:8px}.timer div{background:var(--blue);border-radius:inherit;height:100%}:root{color-scheme:light}dialog{background:#fff;border:none;border-radius:24px;padding:28px;width:min(450px,94%);color:#16181d}dialog::backdrop{background:#12254950;backdrop-filter:blur(6px)}dialog .row{margin-top:14px}dialog button{padding:10px}dialog .blue{width:100%;margin-top:20px}
+@media(max-width:940px){.layout{grid-template-columns:1fr}article{min-height:0}.teams{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.history{margin-top:10px}}
+@media(max-width:640px){nav{height:62px}nav span,.meter,nav button span,.art{display:none}nav button{margin:0;padding:9px}nav strong{font-size:17px}.top{margin:21px 0 16px}h1{font-size:26px}.hero,.actions,aside,.board{padding:20px}.hero{padding-bottom:0}.question{max-width:none;font-size:26px;margin:24px 0}.answer{margin-bottom:20px}.buttons{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.buttons button{font-size:16px;gap:5px;padding:4px}.buttons span{font-size:14px;padding:0;border:0;margin:0}.buttons svg{display:none}.buttons button{font-size:clamp(12px,3.8vw,16px)}.buttons span{font-size:inherit}.switch{flex-wrap:wrap;justify-content:center}.teams{display:block}.grid{gap:4px;grid-template-columns:repeat(5,1fr)}.grid b{grid-column:1/-1;font-size:15px}.grid button{font-size:16px;height:40px}.switch button{padding:8px}.theme{font-size:16px}.actions h2{font-size:22px}footer{flex-wrap:wrap}.row{gap:7px}.clock{font-size:28px}}
+
+.outcome{font-size:clamp(18px,2vw,24px);letter-spacing:-.04em}
+.actions .next{width:100%;margin-top:22px}
+.actions .skip{width:100%;height:52px}
+.buttons .bad{font-size:clamp(15px,1.4vw,19px)}
+@media(max-width:740px){.actions .buttons{grid-template-columns:1fr}.actions .buttons button{height:50px;font-size:17px}}
+.next{height:56px;font-size:18px;border-radius:16px}
+.answer.visible{background:#e8f7ef;color:#11683d}.visible small{color:#197148}
+.switch{flex-wrap:wrap;justify-content:center}
+@media(max-width:740px){footer{flex-wrap:wrap}}
+</style>
+<body><header><nav id="nav"></nav></header><main><div class="top row"><h1>Раунд 2 <span>из 3</span></h1><div class="push row small" id="progress"></div></div><div class="layout"><article id="stage"></article><aside id="side"></aside></div><footer class="row"><small>Макет</small><div class="switch row" id="tabs"></div></footer></main><dialog id="modal"></dialog>
+<script>
+const paths=['M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4','M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M12 18v3m-4 0h8','M6 10h12q2 0 2 2v8q0 2-2 2H6q-2 0-2-2v-8q0-2 2-2M8 10V7a4 4 0 1 1 8 0v3','M4 12l5 5L20 6','M6 6l12 12M6 18L18 6','M4 16l8-13 8 13-8-4zM12 16v5','M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M5 10C-7 23 25 14 22 7q-1-2-5-1','M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10Z','M2 9q3-4 7 0t7 0q3-3 6-1M2 15q3-4 7 0t7 0q3-3 6-1'];
+const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>';
+nav.innerHTML='<div class="logo">'+icon(0)+'</div><strong>Своя игра</strong><span>Ведущий</span><small class="push"><i class="dot"></i>На связи</small><button onclick="preview()" aria-label="Экран зрителей">'+icon(1)+'<span style="border:0;margin:0;padding:0;color:inherit">Экран зрителей</span></button>';
+const art='<svg class="art" viewBox="0 0 270 205" fill="none" stroke="#96bef7"><g transform="rotate(-26 150 100)"><circle cx="150" cy="100" r="52" fill="#dfedff" stroke="none"/><path d="M101 82q40 15 98 0M105 128q40 10 90 0" stroke="white" stroke-width="5"/><ellipse cx="150" cy="100" rx="100" ry="17" stroke-width="2"/><ellipse cx="150" cy="100" rx="115" ry="25" opacity=".55"/></g><path d="M47 61v16m-8-8h16m145 81v12m-6-6h12" stroke-width="2"/><circle cx="82" cy="47" r="3" fill="#96bef7"/></svg>';
+const names=['Вектор','Орбита','Искра'],colors=['#8658ed','#187afa','#f48a19','#0bb2a5'],themes=['Космос','Музыка','География','Наука','Кино'];
+const data=[['Звезда, ближайшая к Земле|Солнце','Красная планета Солнечной системы|Марс','Какая планета вращается вокруг своей оси дольше, чем вокруг Солнца?|Венера','Самый крупный спутник Юпитера|Ганимед','Какой спутник Сатурна имеет плотную атмосферу?|Титан'],['Сколько струн у скрипки?|Четыре','Кто написал «Лебединое озеро»?|Пётр Чайковский','Как называется коллектив из пяти музыкантов?|Квинтет','Какой композитор написал «Лунную сонату»?|Людвиг ван Бетховен','Кто написал оперу «Кармен»?|Жорж Бизе'],['Столица Италии|Рим','Самая высокая гора Земли над уровнем моря|Эверест','В какой стране находится Киото?|Япония','Столица Канады|Оттава','Какой пролив разделяет Азию и Северную Америку?|Берингов'],['Формула воды|H₂O','Сколько костей обычно в скелете взрослого человека?|206','Каким символом обозначают золото?|Au','Как называется наука о грибах?|Микология','Какая частица переносит электромагнитное взаимодействие?|Фотон'],['Кто снял «Титаник» 1997 года?|Джеймс Кэмерон','Как называется сценарий в рисунках?|Раскадровка','В каком городе вручают «Золотую пальмовую ветвь»?|Канны','Кто написал музыку к фильму «Интерстеллар»?|Ханс Циммер','Какая студия выпустила «Историю игрушек»?|Pixar']];
+let scores,events,used,q,mode,attempt,time,interval,deadline;
+const limit=30000;
+const stamp=()=> '00:'+String(Math.ceil(time/1000)).padStart(2,'0');
+function tick(){
+ time=Math.max(0,deadline-performance.now());
+ clock.textContent=stamp();
+ bar.style.width=time/limit*100+'%';
+ if(!time)endQuestion("timeout");else syncScreen();
+}
+function buzz(){
+ if(mode!==1)return;
+ tick();
+ if(time>0)show(2);
+}
+const fmt=n=>n.toLocaleString('ru-RU'),price=()=>100*(q%5+1),team=()=>[1,0,2][attempt],qa=()=>data[Math.floor(q/5)][q%5].split('|'),avatar=i=>'<div class="avatar" style="--fg:'+colors[i]+';--bg:'+colors[i]+'18">'+icon(5+i)+'</div>';
+let reason, winner;
+function reset(m){scores=[1800,1400,1100];events=[[0,400],[2,-200]];used=[0,1,5,6,8,10,11,15,16,17,20,21];q=2;attempt=0;time=m===2?25000:limit;show(m)}
+function sidebar(){
+side.innerHTML='<div class="row"><h3>Команды</h3><button class="plain push" onclick="edit()">Изменить счёт</button></div><div class="teams">'+names.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]).map(i=>'<div class="row team" style="--fg:'+colors[i]+'">'+avatar(i)+'<div style="flex:1"><div class="row '+(mode===2&&team()===i?'live':'')+'"><b>'+names[i]+'</b>'+(mode===2&&team()===i?icon(0):'')+'<strong class="push">'+fmt(scores[i])+'</strong></div><div class="track"><div style="width:'+Math.max(0,100*scores[i]/Math.max(1,...scores))+'%"></div></div></div></div>').join('')+'</div><div class="history"><h3>Последние ответы</h3>'+events.slice(0,3).map(([i,v])=>'<div class="row event"><small class="'+(v>0?'positive':'negative')+' flex">'+icon(v>0?3:4)+'</small>'+names[i]+'<b class="push '+(v>0?'positive':'negative')+'">'+(v>0?'+':'−')+Math.abs(v)+'</b></div>').join('')+'</div>'}
+function show(m){
+clearInterval(interval);mode=m;sidebar();
+tabs.innerHTML=m===1?'<button onclick="time=0;endQuestion(&quot;timeout&quot;)">Истекло время</button>':'<button onclick="reset(1)">Начать пример заново</button>';
+progress.innerHTML=(m?'Вопрос '+(used.length+1):'Сыграно '+used.length)+' из 25 <div class="meter">'+Array.from({length:25},(_,i)=>'<i class="'+(i<used.length?'done':i===used.length&&m?'now':'')+'"></i>').join('')+'</div>';
+stage.className=m?'':'board';
+if(!m){stage.innerHTML='<h3>'+(used.length===25?'Раунд завершён':'Выберите вопрос')+'</h3>'+themes.map((t,r)=>'<div class="grid"><b>'+t+'</b>'+[0,1,2,3,4].map(c=>{let k=r*5+c;return '<button '+(used.includes(k)?'disabled':'onclick="q='+k+';attempt=0;time=limit;show(1)"')+'>'+(used.includes(k)?'—':100*(c+1))+'</button>'}).join('')+'</div>').join('');syncScreen();return}
+if(m>=3){
+ const reveal=m===4;
+ stage.innerHTML=`
+ <div class="hero">
+   ${q<5?art:''}
+   <div class="row theme">${themes[Math.floor(q/5)]}<span class="badge">${price()} очков</span></div>
+   <h2 class="question">${qa()[0]}</h2>
+   <div class="answer ${reveal?'visible':''}" aria-live="polite">
+     <small class="row">${icon(reveal?1:2)}Правильный ответ · ${reveal?'виден зрителям':'только вам'}</small>
+     <b>${qa()[1]}</b>
+   </div>
+ </div>
+ <section class="actions">
+   <div class="row">
+    ${reason==='correct'?avatar(winner):''}
+    <h3 class="outcome">${outcome()}</h3>
+    ${reason==='correct'?'<h3 class="positive push">+'+price()+'</h3>':''}
+   </div>
+   ${reveal
+     ? '<button class="blue next" onclick="finish()">'+(used.length===24?'Завершить раунд':'Выбрать вопрос')+' →</button>'
+     : '<button class="blue next" onclick="revealAnswer()">'+icon(1)+'Показать ответ</button>'}
+ </section>`;
+ syncScreen();
+ return;
+}
+stage.innerHTML='<div class="hero">'+(q<5?art:'')+'<div class="row theme">'+themes[Math.floor(q/5)]+'<span class="badge">'+price()+' очков</span></div><h2 class="question">'+qa()[0]+'</h2>'+(m===2?'<div class="answer"><small class="row">'+icon(2)+'Правильный ответ · только вам</small><b>'+qa()[1]+'</b></div>':'')+'</div><section class="actions">'+(m===2?'<div class="row">'+avatar(team())+'<div><small>Отвечает команда</small><h2>'+names[team()]+'</h2></div><small class="push" style="text-align:right">Пауза<b style="display:block;color:#076bed;font-size:23px;margin-top:3px">'+stamp()+'</b></small></div><div class="buttons"><button class="good" onclick="judge(1)">'+icon(3)+'Верно <span>+'+price()+'</span></button><button class="bad" onclick="judge(-1)">'+icon(4)+'Неверно <span>−'+price()+'</span></button></div>':'<div class="row"><h3>Ждём нажатия</h3><div class="clock push" id="clock">00:30</div></div><div class="timer"><div id="bar"></div></div><button class="skip" onclick="endQuestion(&quot;skip&quot;)">Пропустить вопрос</button>')+'</section>';
+syncScreen();
+if(m===1){tabs.innerHTML+='<button class="blue" onclick="buzz()">Нажать за «'+names[team()]+'»</button>';deadline=performance.now()+time;interval=setInterval(tick,100);tick();
+ }
+}
+function outcome(){
+ switch(reason){
+  case 'correct':return '«'+names[winner]+'» ответила верно';
+  case 'missed':return 'Все команды ошиблись';
+  case 'skip':return 'Вопрос пропущен';
+  case 'timeout':return attempt?'Время вышло · Верного ответа нет':'Время вышло';
+ }
+}
+function endQuestion(result){
+ if(mode!==1 && mode!==2)return;
+ reason=result;
+ show(3);
+}
+function revealAnswer(){
+ if(mode===3)show(4);
+}
+function finish(){
+ if(mode!==4)return;
+ used.push(q);
+ show(0);
+}
+function judge(sign){
+ if(mode!==2)return;
+ const i=team(),delta=sign*price();
+ scores[i]+=delta;
+ events.unshift([i,delta]);
+ if(sign>0){
+  winner=i;
+  endQuestion('correct');
+ }else if(++attempt===names.length){
+  endQuestion('missed');
+ }else{
+  show(1);
+ }
+}
+function edit(){syncScreen();modal.innerHTML='<h3>Изменить счёт</h3>'+names.map((n,i)=>'<div class="row">'+n+'<b class="push">'+fmt(scores[i])+'</b><button onclick="scores['+i+']-=100;edit()">−100</button><button onclick="scores['+i+']+=100;edit()">+100</button></div>').join('')+'<button class="blue" onclick="modal.close()">Готово</button>';sidebar();if(!modal.open)modal.showModal()}
+let screenWindow;
+function preview(){
+ if(!screenWindow||screenWindow.closed){
+  screenWindow=window.open('','_blank','popup,width=1120,height=630');
+  if(!screenWindow){modal.innerHTML='<h3>Разрешите открытие окна табло</h3><button class="blue" onclick="modal.close()">Закрыть</button>';modal.showModal();return}
+  screenWindow.document.write(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Своя игра · Зрители</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;color:#171b24;background:#f4f6fa;font:2vw -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.03em}
+  #tv{height:100dvh;padding:4vh 4vw;display:grid;grid-template-rows:auto 1fr auto;gap:4vh}
+  .row,header,footer,.score{display:flex;align-items:center;gap:1vw}header{font-weight:bold}svg{width:2.4vw;height:2.4vw}
+  .logo,.avatar{display:grid;place-items:center;background:#096dea;color:white;border-radius:1vw;width:3.6vw;height:3.6vw}
+  header span{margin-left:auto;color:#687181;font-weight:500;font-size:1.7vw}
+  section{border-radius:2.6vw;background:linear-gradient(155deg,#e8f3ff,white 50%);box-shadow:0 2px 6px #1229490a;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:3vh 4vw;gap:3vh}
+  .topic{font-size:2vw;color:#076bed;font-weight:600}h1{max-width:79vw;text-wrap:balance;font-size:min(4vw,8vh);line-height:1.12;letter-spacing:-.045em;margin:0}
+  .status{color:#bf3930;background:#ffefef;font-size:1.8vw;font-weight:bold;padding:1.3vh 1.8vw;border-radius:4vw}
+  .status.correct{background:#e8f7ef;color:#11683d}.status.skip{color:#596478;background:#edf0f5}.result{color:#10814d;font-size:min(6vw,11vh);font-weight:bold;letter-spacing:-.05em}.result small{display:block;font-size:1.6vw;letter-spacing:-.02em;margin-bottom:1vh}
+  .revealed h1{font-size:min(2.8vw,5.8vh);color:#545e6d}
+  .score{flex:1;background:white;padding:1.2vw;border-radius:1.5vw;font-size:1.65vw;font-weight:600}.score b{margin-left:auto;font-size:1.9vw}
+  .avatar{color:var(--fg);background:var(--bg)}.grid{display:grid;width:100%;grid-template-columns:2fr repeat(5,1fr);align-items:center;gap:1vw;text-align:left}
+  .grid span{background:#edf5ff;color:#096dea;font-weight:bold;text-align:center;padding:1.2vh;border-radius:.9vw}.grid .used{background:#f5f6f9;color:#b9bfca}
+  </style><body><div id="tv"></div></body></html>`);
+  screenWindow.document.close();
+ }
+ syncScreen();screenWindow.focus();
+}
+function syncScreen(){
+ if(!screenWindow||screenWindow.closed)return;
+ const board=themes.map((t,r)=>'<div class="grid"><b>'+t+'</b>'+[0,1,2,3,4].map(c=>used.includes(r*5+c)?'<span class="used">—</span>':'<span>'+100*(c+1)+'</span>').join('')+'</div>').join('');
+ const status=mode===4?'<div class="result"><small>Правильный ответ</small>'+qa()[1]+'</div>':
+ mode===3?'<div class="status '+reason+'">'+outcome()+'</div>':mode===2?'Отвечает «'+names[team()]+'»':stamp();
+ const content=mode?`<div class="topic">${themes[Math.floor(q/5)]} · ${price()} очков</div><h1>${qa()[0]}</h1>${status}`:used.length===25?'<h1>Раунд завершён</h1>':board;
+ screenWindow.document.getElementById('tv').innerHTML=`<header><div class="logo">${icon(0)}</div>Своя игра<span>Раунд 2 из 3</span></header>
+ <section class="${mode===4?'revealed':''}">${content}</section>
+ <footer>${names.map((n,i)=>'<div class="score">'+avatar(i)+n+'<b>'+fmt(scores[i])+'</b></div>').join('')}</footer>`;
+}
+reset(2)
+</script></body></html>

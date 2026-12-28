@@ -1,0 +1,121 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Игровой пульт · Своя игра</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#14161b;background:#e9ecf2;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.02em;color-scheme:light}button,input{font:inherit;letter-spacing:inherit;border:0;border-radius:14px;min-height:46px;color:inherit}button{background:#eef0f4;padding:0 16px;font-weight:600;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:disabled{cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #007aff;outline-offset:3px}button:enabled:active{transform:scale(.97)}[hidden]{display:none!important}
+main{min-height:100dvh;display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,120px);padding:24px}#phone{width:min(420px,46dvh,52vw);height:min(880px,calc(100dvh - 48px));container-type:size;position:relative;background:#fafbfc;overflow:hidden;border-radius:40px;box-shadow:0 18px 60px #25365612;--accent:#0075f6;--tint:#e1eeff;--face:#0071eb;--ink:white}
+section{position:absolute;inset:0;display:grid;grid-template-rows:max(12cqh,20cqw) 1fr auto;padding:max(5.2cqh,env(safe-area-inset-top)) 6.7cqw max(11cqh,env(safe-area-inset-bottom));background:linear-gradient(180deg,#fff 18%,#f8f9fc 90%);font-variant-numeric:tabular-nums}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:3cqw}h1,h2,p{margin:0}h1,.score{font-size:7.45cqw;line-height:1.12;font-weight:700;letter-spacing:-.055em;overflow-wrap:anywhere}h1{max-width:50cqw}.score{text-align:right;white-space:nowrap}.score small,.connection{display:flex;align-items:center;font-size:3.85cqw;color:#656d7d;font-weight:500;letter-spacing:-.016em;line-height:1.4;margin-top:1.45cqw}.score small{justify-content:end}.connection{gap:1.8cqw}.connection:before{content:'';display:block;width:2.2cqw;height:2.2cqw;background:var(--signal,#24b966);border-radius:50%}
+#timer{align-self:center;justify-self:center;display:flex;align-items:baseline;color:#17191e;font-size:min(21.3cqw,12cqh);font-weight:600;line-height:1;letter-spacing:-.065em;padding-right:.05em}#timer span{font-size:.77em;align-self:center;margin:0 .065em .14em;line-height:1}#timer.idle{color:#a6aebc;letter-spacing:.015em}#timer.hot{color:#c63823}
+.zone{position:relative;justify-self:center;width:min(85cqw,46cqh);aspect-ratio:1;display:grid;place-items:center;isolation:isolate}.zone>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;transform:rotate(-90deg)}.rail,.progress{fill:none;stroke-width:2.1;stroke-linecap:round}.rail{stroke:#e6eaf0}.progress{stroke:var(--accent);transition:stroke-dasharray .22s linear}#buzz{background:var(--face);color:var(--ink);border-radius:50%;width:86%;height:86%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(3cqw,1.8cqh);box-shadow:0 0 0 min(1.7cqw,.92cqh) var(--tint);font-size:min(7.5cqw,4.2cqh);font-weight:650;letter-spacing:-.035em;line-height:1.1;transition:transform .13s,background .22s;user-select:none;-webkit-user-select:none;min-height:0;padding:0 8%;text-wrap:balance}#buzz svg{height:min(13cqw,7.2cqh);width:auto}#buzz:enabled:active{transform:scale(.945)}#buzz span{display:block}
+#phone[data-mode=gray]{--accent:#aab3c2;--tint:#f0f2f6;--face:#e8ecf2;--ink:#576375}#phone[data-mode=green]{--accent:#14ac66;--face:#07844f;--tint:#d9f5e6}#phone[data-mode=red]{--accent:#e55442;--face:#ffebe8;--ink:#b32a1d;--tint:#fff2f0}#phone[data-mode=purple]{--accent:#8362df;--face:#eeebff;--ink:#6242c8;--tint:#f4f1ff}
+#join{display:flex;flex-direction:column;justify-content:center;gap:4cqw;padding:8cqw;background:white}#join h2{font-size:9cqw;letter-spacing:-.055em}#join p{color:#626b7d;font-size:4.5cqw;margin-bottom:6cqw}#join label{font-size:4cqw;font-weight:550}#join input{display:block;background:#f3f4f7;width:100%;padding:0 16px;font-size:max(16px,4.6cqw);min-height:14cqw;margin-top:2cqw;font-weight:400}#join button{min-height:14cqw;font-size:4.6cqw}#join button:disabled{opacity:.5}.primary{background:#006be6;color:white}
+aside{width:clamp(325px,35vw,470px)}aside h2{font-size:34px;letter-spacing:-.055em}aside p{color:#596273;line-height:1.45;margin:10px 0 18px;font-size:15px}.chooser{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}.chooser button{background:#ffffffbf;font-size:14px;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 11px}.chooser button:hover{background:#fff}.chooser button[aria-pressed=true]{color:#005bc8;background:#d9eaff;box-shadow:inset 0 0 0 1.5px #007aff}.chooser i{display:block;width:9px;height:9px;border-radius:50%;flex:none}.tools{display:flex;gap:8px;margin-top:16px}.tools button{flex:1;font-size:14px}.tools button:last-child{background:white}aside footer{margin-top:16px;color:#586172;font-size:13px;line-height:1.5}
+body.solo main{padding:0}body.solo aside{display:none}body.solo #phone{width:min(100vw,57dvh);height:100dvh;border-radius:0}
+@media(max-width:780px),(max-height:605px) and (max-width:1050px){main{padding:0;display:block}#phone,body.solo #phone{width:100%;height:100dvh;border-radius:0;box-shadow:none}aside{width:100%;padding:24px 16px 38px}aside h2{font-size:27px}.chooser button{font-size:13px;padding:8px;gap:6px}.tools button:last-child{display:none}}
+@container (min-aspect-ratio: 3/4){section{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-content:center;align-items:center;gap:8cqh 4cqw;padding:5cqh 6cqw}header{flex-direction:column;gap:4cqh}h1,.score{font-size:min(6cqw,9cqh);text-align:left;max-width:40cqw}.score small,.connection{font-size:min(3cqw,5cqh);margin-top:1cqh}.connection:before{width:2.7cqh;height:2.7cqh}.score small{justify-content:start}#timer{justify-self:start;font-size:min(12cqw,17cqh)}.zone{grid-area:1/2/3/3;width:min(43cqw,82cqh)}#buzz{font-size:min(4cqw,7cqh)}#buzz svg{height:min(8cqw,13cqh)}#join{padding:3cqh 10cqw;gap:2cqh}#join h2{font-size:8cqh}#join p,#join label{font-size:5cqh;margin-bottom:1cqh}#join button,#join input{min-height:14cqh;font-size:5cqh;margin-top:1cqh}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+header{flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:1.9cqw}
+header>div:first-child{display:flex;flex-direction:column-reverse;align-items:center;gap:2.6cqw}
+.connection{margin:0}
+h1{max-width:86cqw;font-size:min(9.25cqw,5.75cqh);text-wrap:balance}
+.score{display:flex;align-items:baseline;gap:1.65cqw;font-size:min(10.3cqw,6.2cqh);line-height:1}
+.score small{margin:0;font-size:4.7cqw}
+section{padding-top:max(4cqh,env(safe-area-inset-top));grid-template-rows:auto 1fr auto}
+@container (min-aspect-ratio:3/4){
+section{grid-template-rows:auto auto}
+header{gap:2cqh;justify-self:center}
+header>div:first-child{gap:3cqh}
+h1{max-width:40cqw;font-size:min(6.6cqw,10cqh)}
+.score{font-size:min(7cqw,11cqh)}
+.score small{font-size:min(3cqw,5cqh)}
+#timer{justify-self:center}
+}
+
+h1{letter-spacing:-.03em}
+.score{gap:1.75cqw;color:#005fc9;letter-spacing:-.02em;font-size:min(9cqw,5.6cqh)}
+.score b{font-weight:500}
+.score small{font-size:min(4.5cqw,3cqh);letter-spacing:0}
+header{gap:min(4.3cqw,2.1cqh)}
+header>div:first-child{gap:min(3.2cqw,1.8cqh)}
+@container(min-aspect-ratio:3/4){.score{font-size:min(7cqw,9cqh)}.score small{font-size:min(3cqw,5cqh)}}
+
+@container(max-aspect-ratio: 74/100){
+header{display:grid;grid-template-columns:1fr auto;width:100%;row-gap:min(4cqw,2cqh)}
+header>div:first-child{display:contents}
+h1{grid-column:1/-1;justify-self:center;width:100%;padding-bottom:min(5cqw,2.5cqh);border-bottom:1px solid #e6e9ef}
+.connection{margin:0}
+.score{font-size:min(8.35cqw,5.4cqh)}
+}
+</style></head>
+<body><main><div id="phone"><section id="panel"><header><div><h1>Орбита</h1><div class="connection" role="status">На связи</div></div><div class="score"><b>1 400</b><small>очков</small></div></header>
+<div id="timer" role="timer"></div><div class="zone"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="rail" cx="50" cy="50" r="48.4"/><circle class="progress" cx="50" cy="50" r="48.4" pathLength="30"/></svg><button id="buzz" disabled></button></div></section>
+<form hidden id="join"><h2>Вход в игру</h2><p>Код игры　<b>K7MP42</b></p><label>Название команды<input maxlength="24" required placeholder="Например, Орбита" value="Орбита"></label><button class="primary">Войти в игру</button></form></div>
+<aside><h2>Телефон игрока</h2><p>Макет игрового пульта. Выберите состояние или запустите отсчёт и нажмите «Ответить».</p><div class="chooser"></div><div class="tools"><button id="run" class="primary">Запустить 30 с</button><button id="solo">Только пульт</button></div><footer>← → Переключение состояний · Esc — вернуть панель.<br>На телефоне листайте состояния свайпом влево и вправо. Панель демо — ниже пульта. Все события смоделированы.</footer></aside></main>
+<script>
+const $=q=>document.querySelector(q),phone=$('#phone'),buzz=$('#buzz')
+const icons={
+ tap:'M8 15v-4a4 4 0 0 1 8 0v1 M5 12v-1a7 7 0 0 1 14 0v1 M12 20l-4-4a1.5 1.5 0 0 1 2-2l.6.4V11a1.4 1.4 0 0 1 2.8 0v3l3.9.9a2 2 0 0 1 1.5 2.5L18 21',
+ wait:'M5 12h.2M12 12h.2M19 12h.2',
+ check:'M4 13l5 5L20 6', lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 15v2',
+ pause:'M8 5v14M16 5v14',cross:'M5 5l14 14M5 19L19 5',clock:'M12 3a9 9 0 1 0 .1 0M12 7v5l3 2',
+ off:'M3 3l18 18M2 9a16 16 0 0 1 3-2M9 5a16 16 0 0 1 13 4M5 13q3-3 6-3M16 11l3 2M8 17q4-4 8 0M12 20h.1',
+ end:'M5 22V4q4-3 8-1t7 0v11q-3 2-7 0t-8 1'
+}
+const states=[
+['Вход','blue'],['Ожидание','gray','Ожидание','wait',null],['Можно отвечать','blue','Ответить','tap',18],['Последние секунды','blue','Ответить','tap',4],
+['Отправка','gray','Отправка','wait',17],['Нажали первыми','green','Ваш ответ','check',17],['Соперник быстрее','gray','Отвечает соперник','lock',17],
+['Верный ответ','green','Верно','check',null,1700],['Ошибка','red','Неверно','cross',null,1100],['Попытка исчерпана','gray','Уже отвечали','lock',21,1100],
+['Время вышло','gray','Время вышло','clock',0],['Пауза','purple','Пауза','pause',18],['Потеря связи','gray','Нет связи','off',null],['Переподключение','gray','Подключение','wait',null],['Перерыв','gray','Перерыв','pause',null,1700],['Финал','purple','Игра окончена','end',null,3400]]
+const colors={blue:'#007aff',gray:'#9ca7b7',green:'#16aa68',red:'#f25340',purple:'#8b62db'}
+let current,team='Орбита',interval,deadline,delay,seconds
+$('.chooser').innerHTML=states.map(([s,c],i)=>'<button onclick="choose('+i+')"><i style="background:'+colors[c]+'"></i>'+s+'</button>').join('')
+function choose(i){show(i);window.scrollTo(0,0)}
+function timer(n){
+ seconds=n
+ const urgent=n!==null&&n<=5
+ $('#timer').className=n===null?'idle':urgent?'hot':''
+ $('#timer').innerHTML=n===null?'--<span>:</span>--':'00<span>:</span>'+String(n).padStart(2,'0')
+ $('#timer').setAttribute('aria-label',n===null?'Нет отсчёта':'Осталось секунд: '+n)
+ $('.progress').style.stroke=urgent?'#f05034':''
+ $('.progress').style.strokeDasharray=(n===null?(phone.dataset.mode==='green'?30:0):n)+' 30'
+ $('.progress').style.opacity=n===0||n===null&&phone.dataset.mode!=='green'?0:1
+}
+function show(i,override){
+ clearInterval(interval);clearTimeout(delay);deadline=0;current=i
+ const [title,mode,label,icon,n,score=1400]=states[i]
+ $('#panel').hidden=i===0;$('#join').hidden=i!==0
+ $('#run').textContent='Запустить 30 с'
+ document.querySelectorAll('.chooser button').forEach((el,k)=>el.setAttribute('aria-pressed',k===i))
+ if(!i)return
+ phone.dataset.mode=mode
+ $('h1').textContent=team
+ $('h1').style.fontSize=team.length>16?'min(6cqw,5cqh)':team.length>9?'min(7.5cqw,6cqh)':''
+ $('.score b').textContent=score.toLocaleString('ru-RU')
+ $('.connection').textContent=i===12?'Нет связи':i===13?'Соединяемся':'На связи'
+ $('.connection').style.setProperty('--signal',i===12?'#ea4438':i===13?'#ed9200':'#24b966')
+ buzz.disabled=!(i===2||i===3)
+ buzz.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(icon==='wait'?3.2:1.75)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[icon]+'"/></svg><span>'+label+'</span>'
+ timer(override??n)
+}
+function run(){choose(2);deadline=Date.now()+30000;timer(30);$('#run').textContent='Начать заново';interval=setInterval(()=>{let n=Math.ceil((deadline-Date.now())/1000);if(n<=0)show(10);else if(n!==seconds){timer(n);if(n===5){current=3;document.querySelectorAll('.chooser button').forEach((el,k)=>el.setAttribute('aria-pressed',k===3))}}},100)}
+buzz.onclick=()=>{
+ if(buzz.disabled)return
+ if(deadline&&Date.now()>=deadline)return show(10)
+ const saved=seconds
+ show(4,saved)
+ delay=setTimeout(()=>show(5,saved),330)
+}
+$('#join input').oninput=e=>$('#join button').disabled=!e.target.value.trim()
+$('#join').onsubmit=e=>{e.preventDefault();team=$('#join input').value.trim()||'Орбита';choose(1)}
+$('#run').onclick=run
+$('#solo').onclick=()=>document.body.classList.add('solo')
+document.onkeydown=e=>{
+ if(e.key==='Escape')document.body.classList.remove('solo')
+ if(e.target.tagName==='INPUT')return
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft')choose((current+states.length+(e.key==='ArrowRight'?1:-1))%states.length)
+}
+let x,y
+phone.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY}
+phone.ontouchend=e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(e.target.tagName!=='INPUT'&&Math.abs(dx)>70&&Math.abs(dy)<45)choose((current+states.length+(dx<0?1:-1))%states.length)}
+show(2)
+</script></body></html>

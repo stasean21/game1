@@ -1,0 +1,1616 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Своя игра · Библиотека пакетов</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f9;
+      color: #171a22;
+      font:
+        15px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+      letter-spacing: -0.02em;
+      color-scheme: light;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      background: #eef0f5;
+      min-width: 0;
+    }
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button:hover {
+      filter: brightness(0.96);
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 3px solid #007aff55;
+      outline-offset: 2px;
+    }
+    svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid #e8ebf1;
+    }
+    nav,
+    main {
+      width: min(1160px, 92%);
+      margin: auto;
+    }
+    nav,
+    .row,
+    .tabs,
+    .bar,
+    .title,
+    .tools,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav,
+    .title,
+    .bar,
+    footer {
+      justify-content: space-between;
+    }
+    nav {
+      height: 74px;
+    }
+    nav strong {
+      font-size: 21px;
+      letter-spacing: -0.05em;
+    }
+    .logo,
+    .avatar,
+    .circle {
+      width: 37px;
+      height: 37px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #e6efff;
+      color: #126cd9;
+      font-weight: 600;
+    }
+    .logo {
+      border-radius: 12px;
+      background: #076bed;
+      color: white;
+    }
+    .logo svg {
+      width: 25px;
+      height: 25px;
+    }
+    nav span,
+    small,
+    p,
+    .muted {
+      color: #697282;
+      font-size: 14px;
+    }
+    nav .current {
+      color: #076bed;
+      background: #e9f2ff;
+      padding: 11px 16px;
+      border-radius: 12px;
+    }
+    nav .links {
+      gap: 28px;
+      font-weight: 600;
+    }
+    main {
+      padding: 38px 0 56px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 37px;
+      letter-spacing: -0.052em;
+    }
+    h2 {
+      font-size: 25px;
+      letter-spacing: -0.04em;
+    }
+    h3 {
+      font-size: 20px;
+      letter-spacing: -0.036em;
+    }
+    p {
+      line-height: 1.45;
+      margin-top: 6px;
+    }
+    .primary {
+      color: white;
+      background: #0672f5;
+      padding: 13px 19px;
+      font-size: 15px;
+    }
+    .bar {
+      margin: 26px 0 20px;
+    }
+    .tabs {
+      background: #e8ebf1;
+      padding: 4px;
+      gap: 3px;
+      border-radius: 15px;
+    }
+    .tabs button {
+      background: transparent;
+      color: #596476;
+      padding: 9px 16px;
+    }
+    .tabs button[aria-pressed="true"] {
+      background: white;
+      box-shadow: 0 1px 5px #1322421a;
+      color: #161a22;
+    }
+    .search {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      border-radius: 13px;
+      background: #e9ecf2;
+      color: #697282;
+      padding: 0 13px;
+      width: 280px;
+    }
+    .search input {
+      background: transparent;
+      padding: 12px 0;
+      width: 100%;
+      outline: none;
+      color: #171a22;
+    }
+    .search:focus-within {
+      box-shadow: 0 0 0 3px #007aff45;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 22px;
+    }
+    article,
+    dialog,
+    .blank {
+      background: white;
+      border-radius: 23px;
+      box-shadow:
+        0 2px 6px #24365508,
+        0 1px 2px #2436550b;
+    }
+    article {
+      overflow: hidden;
+      position: relative;
+    }
+    .cover {
+      padding: 0;
+      width: 100%;
+      display: block;
+      border-radius: 0;
+    }
+    .art {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 400/156;
+    }
+    .star {
+      position: absolute;
+      right: 15px;
+      top: 15px;
+      background: #ffffffec;
+      color: #424d66;
+      width: 35px;
+      height: 35px;
+      padding: 0;
+      border-radius: 50%;
+    }
+    .star[aria-pressed="true"] {
+      color: #ec970b;
+    }
+    .star[aria-pressed="true"] svg {
+      fill: #ffb229;
+    }
+    .info {
+      padding: 18px 20px 17px;
+    }
+    .info .row {
+      justify-content: space-between;
+    }
+    .info button.name {
+      background: none;
+      display: block;
+      padding: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 21px;
+      letter-spacing: -0.04em;
+      text-align: left;
+      border-radius: 2px;
+    }
+    .tag {
+      border-radius: 30px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      white-space: nowrap;
+      color: #087957;
+      background: #e2f8ef;
+    }
+    .draft {
+      color: #945806;
+      background: #fff2dc;
+    }
+    footer {
+      margin-top: 17px;
+      border-top: 1px solid #edf0f5;
+      padding-top: 14px;
+    }
+    .action {
+      color: #066ada;
+      background: #eaf3ff;
+      padding: 10px 14px;
+    }
+    .blank {
+      text-align: center;
+      padding: 50px;
+      grid-column: 1/-1;
+    }
+    body:has(dialog[open]) {
+      overflow: hidden;
+    }
+    dialog {
+      width: min(720px, 94%);
+      max-height: 92dvh;
+      border: 0;
+      padding: 26px;
+      color: inherit;
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop {
+      background: #152c4b50;
+      backdrop-filter: blur(7px);
+    }
+    dialog h2,
+    dialog p {
+      overflow-wrap: anywhere;
+    }
+    .circle {
+      flex: none;
+      padding: 0;
+      color: #586376;
+      background: #edf0f5;
+    }
+    dialog .title {
+      margin-bottom: 20px;
+    }
+    dialog .tabs {
+      margin: 18px 0;
+    }
+    dialog .tabs button {
+      flex: 1;
+    }
+    .topic {
+      display: grid;
+      grid-template-columns: minmax(90px, 2fr) repeat(5, 1fr);
+      align-items: center;
+      gap: 7px;
+      margin: 8px 0;
+    }
+    .topic button {
+      padding: 12px 0;
+      color: #0869d9;
+      background: #eaf3ff;
+    }
+    .topic .missing {
+      color: #737e90;
+      background: transparent;
+    }
+    .topic .theme {
+      text-align: left;
+      justify-content: start;
+      padding: 9px 3px;
+      background: none;
+      color: #222936;
+      overflow-wrap: anywhere;
+    }
+    dialog footer {
+      flex-wrap: wrap;
+    }
+    form {
+      display: grid;
+      gap: 16px;
+    }
+    form input,
+    textarea {
+      display: block;
+      width: 100%;
+      margin-top: 7px;
+      resize: vertical;
+    }
+    form label {
+      font-weight: 600;
+    }
+    form input,
+    textarea {
+      font-weight: 400;
+    }
+    .note {
+      padding: 15px;
+      background: #f4f6fa;
+      border-radius: 15px;
+      line-height: 1.5;
+      color: #46536a;
+    }
+    .option {
+      border-top: 1px solid #edf0f5;
+      padding: 14px 0;
+      display: flex;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #notice {
+      position: fixed;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #192233;
+      color: white;
+      border-radius: 14px;
+      padding: 13px 20px;
+      text-align: center;
+    }
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      nav .links {
+        gap: 12px;
+      }
+      .bar {
+        flex-wrap: wrap;
+      }
+      .search {
+        width: 230px;
+      }
+      .tabs button {
+        padding: 9px 11px;
+      }
+    }
+    @media (max-width: 800px) {
+      nav {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 13px 0;
+      }
+      nav .links {
+        order: 3;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .search {
+        width: 100%;
+      }
+      .bar {
+        gap: 13px;
+      }
+      .bar .tabs {
+        width: 100%;
+      }
+      .bar .tabs button {
+        flex: auto;
+      }
+    }
+    @media (max-width: 670px) {
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      main {
+        padding: 24px 0;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      .title {
+        flex-wrap: wrap;
+      }
+      .title .primary {
+        padding: 10px;
+        font-size: 13px;
+      }
+      nav .links {
+        gap: 4px;
+      }
+      nav span,
+      .tabs button {
+        font-size: 12px;
+      }
+      nav .current,
+      .tabs button {
+        padding: 9px 6px;
+      }
+      .bar {
+        margin: 18px 0;
+      }
+      .title p {
+        font-size: 13px;
+      }
+      .info {
+        padding: 16px;
+      }
+      dialog {
+        padding: 16px;
+      }
+      .topic {
+        gap: 4px;
+      }
+      .topic button {
+        font-size: 12px;
+        border-radius: 9px;
+      }
+      .topic .theme {
+        font-size: 12px;
+      }
+      dialog .title {
+        flex-wrap: nowrap;
+      }
+      dialog h2 {
+        font-size: 21px;
+      }
+      dialog footer button {
+        flex: auto;
+      }
+      .bar .tabs {
+        gap: 0;
+      }
+      .tabs button {
+        white-space: nowrap;
+      }
+    }
+    @media (max-width: 375px) {
+      .bar .tabs {
+        flex-wrap: wrap;
+      }
+      .bar .tabs button {
+        flex: 1 1 43%;
+      }
+      nav .links {
+        flex-wrap: wrap;
+      }
+    }
+    .topic button {
+      overflow-wrap: anywhere;
+    }
+    #editor {
+      gap: 17px;
+    }
+    #editor > * {
+      min-width: 0;
+    }
+    #editor footer {
+      margin-top: 2px;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 0.8fr;
+      gap: 12px;
+    }
+    .fields > * {
+      min-width: 0;
+    }
+    #editor label,
+    .caption {
+      font-size: 14px;
+      font-weight: 600;
+      display: block;
+    }
+    #editor input,
+    #editor textarea,
+    .picker summary {
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 400;
+      padding: 12px 14px;
+      background: #f1f3f7;
+    }
+    .picker {
+      position: relative;
+    }
+    .picker summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      margin-top: 7px;
+      border-radius: 12px;
+      gap: 6px;
+    }
+    .picker summary::-webkit-details-marker {
+      display: none;
+    }
+    .picker summary span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .picker summary svg {
+      width: 16px;
+      color: #596579;
+    }
+    .picker[open] summary {
+      box-shadow: 0 0 0 3px #0876ff35;
+    }
+    .menu {
+      position: absolute;
+      z-index: 2;
+      top: calc(100% + 7px);
+      left: 0;
+      padding: 8px;
+      width: max(100%, 264px);
+      background: white;
+      border-radius: 16px;
+      box-shadow:
+        0 10px 40px #17294526,
+        0 0 0 1px #e7ebf3;
+    }
+    #editor .menu input {
+      margin: 0;
+      padding: 9px 11px;
+      font-size: 14px;
+    }
+    .choices {
+      max-height: 215px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      margin-top: 6px;
+    }
+    .choices button {
+      width: 100%;
+      background: white;
+      justify-content: space-between;
+      padding: 10px;
+      font-weight: 400;
+      text-align: left;
+    }
+    .choices button[aria-pressed="true"] {
+      color: #0568dd;
+      background: #eaf3ff;
+      font-weight: 600;
+    }
+    .choices button:hover {
+      background: #f1f3f7;
+      filter: none;
+    }
+    #editor [hidden] {
+      display: none;
+    }
+    .uploads {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .uploads button {
+      background: #f6f9ff;
+      color: #0869db;
+      border: 1px dashed #bbd4f8;
+      padding: 15px 6px;
+    }
+    #preview {
+      background: #f4f6fa;
+      padding: 12px;
+      border-radius: 14px;
+      margin-top: 8px;
+    }
+    #preview :is(img, video, audio) {
+      display: block;
+      width: 100%;
+      max-height: 185px;
+      object-fit: contain;
+    }
+    #preview .row {
+      margin-top: 10px;
+    }
+    #preview small {
+      margin-right: auto;
+      overflow-wrap: anywhere;
+    }
+    #preview button {
+      padding: 9px 12px;
+      color: #126cd9;
+    }
+    #preview button:last-child {
+      color: #bc3047;
+    }
+    #problem {
+      color: #b32946;
+    }
+    #editor .caption small {
+      font-weight: 400;
+      font-size: 13px;
+      margin-left: 6px;
+    }
+    @media (max-width: 670px) {
+      .fields {
+        grid-template-columns: 1.55fr 1fr;
+      }
+      .fields > label:first-child {
+        grid-column: 1/-1;
+      }
+      #editor {
+        gap: 12px;
+      }
+      .uploads button {
+        flex-direction: column;
+        gap: 5px;
+        font-size: 13px;
+      }
+      #preview .row {
+        flex-wrap: wrap;
+      }
+      #preview small {
+        width: 100%;
+      }
+    }
+    .price-step {
+      display: flex;
+      align-items: center;
+      background: #f1f3f7;
+      border-radius: 12px;
+      margin-top: 7px;
+      padding: 4px;
+    }
+    .price-step button {
+      background: white;
+      color: #076bed;
+      padding: 0 6px;
+      height: 36px;
+      border-radius: 9px;
+      font-size: 13px;
+      box-shadow: 0 1px 3px #13224214;
+    }
+    #editor #price {
+      margin: 0;
+      padding: 8px 0;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      appearance: textfield;
+    }
+    #price::-webkit-inner-spin-button,
+    #price::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    @media (max-width: 670px) {
+      .fields > .price-field { grid-column: 1 / -1; }
+      .fields > div:has(.picker) { grid-column: 1 / -1; }
+      .price-step button { width: 64px; }
+    }
+  </style>
+  <header>
+    <nav>
+      <div class="row">
+        <div class="logo">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" />
+          </svg>
+        </div>
+        <strong>Своя игра</strong>
+      </div>
+      <div class="links row">
+        <span>Обзор</span><span>Мои игры</span
+        ><span class="current">Библиотека</span><span>Аналитика</span>
+      </div>
+      <div class="row"><small>Макет</small><span class="avatar">АК</span></div>
+    </nav>
+  </header>
+  <main>
+    <div class="title">
+      <div>
+        <h1>Библиотека</h1>
+        <p id="stats"></p>
+      </div>
+      <button class="primary" onclick="createPack()">＋ Новый пакет</button>
+    </div>
+    <div class="bar">
+      <div class="tabs" id="filters"></div>
+      <label class="search"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" /></svg
+        ><input
+          aria-label="Поиск по названию или теме"
+          placeholder="Поиск по названию или теме"
+          type="search"
+          oninput="render()"
+          id="search"
+      /></label>
+    </div>
+    <div id="cards" class="grid"></div>
+  </main>
+  <dialog id="modal"></dialog>
+  <div role="status" hidden id="notice"></div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const icon = (d) =>
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+      d +
+      '"/></svg>';
+    const star = icon(
+      "m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1Z",
+    );
+    function art(i, id) {
+      const [a, b, c, d, e] = [
+        ["#92c9ff", "#fae2cf", "#849be4", "#436ed0", "#153a91"],
+        ["#362579", "#a777f3", "#ffbd9d", "#ee7297", "#691c91"],
+        ["#ffb28e", "#ffe5ab", "#ff8866", "#e64d4b", "#982646"],
+        ["#54c7c1", "#e9ffcf", "#3bbfa1", "#089389", "#005a62"],
+        ["#1e2d73", "#8374f1", "#b6a6ff", "#6958ce", "#352789"],
+        ["#ffd179", "#fff1ba", "#fa9b53", "#ec6c46", "#a53941"],
+      ][i];
+      const sun = (x, y, r) =>
+        '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#fff5c8"/>';
+      const wave = (y, fill, amp) =>
+        '<path fill="' +
+        fill +
+        '" d="M0 ' +
+        y +
+        " Q90 " +
+        (y - amp) +
+        " 190 " +
+        y +
+        " T400 " +
+        y +
+        'V160H0Z"/>';
+      const stars = Array.from(
+        { length: 36 },
+        (_, j) =>
+          '<circle cx="' +
+          ((j * 83) % 400) +
+          '" cy="' +
+          ((j * j * 17) % 150) +
+          '" r="' +
+          ((j % 3) * 0.45 + 0.42) +
+          '" fill="white" opacity=".8"/>',
+      ).join("");
+      const body = [
+        sun(275, 67, 46) +
+          '<path fill="' +
+          c +
+          '" d="M0 94 82 32 168 104 217 70 282 104 351 60 400 85V160H0Z"/><path fill="' +
+          d +
+          '" d="M0 65 67 114 157 45 255 125 400 83V160H0Z"/><path fill="#f3f8ff" d="M114 78 157 45 200 80 165 65 152 72 146 63Z"/><path fill="' +
+          e +
+          '" d="M0 91Q126 167 250 121T400 100V160H0Z"/>',
+        stars +
+          '<g transform="translate(200 80) rotate(-19)"><ellipse rx="135" ry="25" fill="none" stroke="#f8ccff" stroke-width="9"/><circle r="65" fill="url(#p' +
+          id +
+          ')"/><path d="M-135 0A135 25 0 0 0 135 0" fill="none" stroke="#ffe0fc" stroke-width="9"/></g>' +
+          sun(76, 51, 9),
+        sun(162, 75, 56) +
+          wave(105, c, 33) +
+          wave(124, d, -30) +
+          '<path fill="' +
+          e +
+          '" d="M0 136 100 130 100 100 116 100V130H235V83H260V53H270V83H290V117H310V70H333V130H400V160H0Z"/><g transform="translate(188 85) rotate(-12)" fill="' +
+          e +
+          '"><path d="M0 0V-50L60-58V-6H52V-40L8-34V0Z"/><ellipse rx="14" ry="10" cx="-6"/><ellipse rx="14" ry="10" cx="46" cy="-6"/></g>',
+        sun(105, 65, 41) +
+          wave(102, c, 42) +
+          wave(113, d, -46) +
+          wave(136, e, 36) +
+          '<g fill="white"><path d="M219 15V101H159Z"/><path opacity=".8" d="M225 40V101H264Z"/><path d="M150 107H274L253 120H166Z"/></g>',
+        stars +
+          '<g transform="translate(211 81)" stroke="#d4cdff" stroke-width="2.3" fill="none">' +
+          [0, 60, 120]
+            .map(
+              (r) =>
+                '<ellipse rx="102" ry="35" transform="rotate(' + r + ')"/>',
+            )
+            .join("") +
+          "</g>" +
+          sun(211, 81, 18) +
+          sun(115, 69, 7) +
+          sun(272, 136, 6),
+        sun(295, 66, 42) +
+          '<path d="M0 111L116 28 231 111Z" fill="' +
+          c +
+          '"/><path d="M116 28 172 111H231Z" fill="' +
+          d +
+          '"/><path d="M130 112 210 55 304 112Z" fill="' +
+          d +
+          '"/><path d="M210 55 249 112H304Z" fill="' +
+          e +
+          '"/>' +
+          wave(110, "#ffcb71", 24) +
+          wave(131, d, -23) +
+          wave(148, e, 32),
+      ][i];
+      const grad = (k, x, y) =>
+        '<linearGradient id="' +
+        k +
+        id +
+        '" x2="0.2" y2="1"><stop stop-color="' +
+        x +
+        '"/><stop offset="1" stop-color="' +
+        y +
+        '"/></linearGradient>';
+      return (
+        '<svg aria-hidden="true" class="art" viewBox="0 0 400 156"><defs>' +
+        grad("g", a, b) +
+        grad("p", c, d) +
+        '</defs><rect width="400" height="156" fill="url(#g' +
+        id +
+        ')"/>' +
+        body +
+        "</svg>"
+      );
+    }
+    const examples = [
+      [
+        "Столицы",
+        "Франция|Япония|Бразилия|Канада|Австралия",
+        "Париж|Токио|Бразилиа|Оттава|Канберра",
+        "Назовите столицу страны",
+      ],
+      [
+        "Реки",
+        "Лондон|Париж|Рим|Вена|Прага",
+        "Темза|Сена|Тибр|Дунай|Влтава",
+        "Какая река протекает через город",
+      ],
+      [
+        "Горы",
+        "Эверест|Монблан|Эльбрус|Аконкагуа|Народная",
+        "Гималаи|Альпы|Кавказ|Анды|Урал",
+        "Назовите горную систему, где находится вершина",
+      ],
+      [
+        "Острова",
+        "Бали|Сицилия|Хоккайдо|Крит|Тасмания",
+        "Индонезия|Италия|Япония|Греция|Австралия",
+        "Какой стране принадлежит остров",
+      ],
+      [
+        "Музеи",
+        "Лувр|Эрмитаж|Прадо|Уффици|Рейксмюсеум",
+        "Париж|Санкт-Петербург|Мадрид|Флоренция|Амстердам",
+        "В каком городе находится музей",
+      ],
+      [
+        "Космос",
+        "1|2|3|5|8",
+        "Меркурий|Венера|Земля|Юпитер|Нептун",
+        "Какая планета занимает это место по удалённости от Солнца",
+      ],
+      [
+        "Химия",
+        "O|Na|Ag|Au|W",
+        "Кислород|Натрий|Серебро|Золото|Вольфрам",
+        "Назовите химический элемент",
+      ],
+      [
+        "Физика",
+        "Сила|Мощность|Давление|Частота|Электрический заряд",
+        "Ньютон|Ватт|Паскаль|Герц|Кулон",
+        "Назовите единицу СИ для величины",
+      ],
+      [
+        "Математика",
+        "12|15|17|21|25",
+        "144|225|289|441|625",
+        "Чему равен квадрат числа",
+      ],
+      [
+        "Валюта",
+        "Япония|Индия|Венгрия|Польша|Бразилия",
+        "Иена|Рупия|Форинт|Злотый|Реал",
+        "Назовите денежную единицу страны",
+      ],
+      [
+        "Музыка",
+        "Лебединое озеро|Лунная соната|Волшебная флейта|Кармен|Аида",
+        "Чайковский|Бетховен|Моцарт|Бизе|Верди",
+        "Кто написал музыку",
+      ],
+      [
+        "Кино",
+        "Титаник|Интерстеллар|Сталкер|Паразиты|Крёстный отец",
+        "Джеймс Кэмерон|Кристофер Нолан|Андрей Тарковский|Пон Джун-хо|Фрэнсис Форд Коппола",
+        "Назовите режиссёра фильма",
+      ],
+      [
+        "Книги",
+        "Капитанская дочка|Война и мир|Дюна|Замок|Имя розы",
+        "Пушкин|Толстой|Фрэнк Герберт|Франц Кафка|Умберто Эко",
+        "Назовите автора книги",
+      ],
+      [
+        "Живопись",
+        "Мона Лиза|Звёздная ночь|Крик|Герника|Рождение Венеры",
+        "Леонардо да Винчи|Ван Гог|Мунк|Пикассо|Боттичелли",
+        "Кто написал картину",
+      ],
+      [
+        "Архитектура",
+        "Колизей|Биг-Бен|Бурдж-Халифа|Саграда Фамилия|Тадж-Махал",
+        "Рим|Лондон|Дубай|Барселона|Агра",
+        "Где находится достопримечательность",
+      ],
+    ];
+    function make(title, art, count) {
+      return {
+        title,
+        art,
+        fav: false,
+        topics: Array.from({ length: 15 }, (_, i) => {
+          const [name, qs, answers, lead] =
+            examples[(i + [0, 5, 10, 1, 6, 2][art]) % 15];
+          return {
+            name: count ? name : "",
+            items: qs
+              .split("|")
+              .map((q, j) =>
+                i * 5 + j < count
+                  ? [lead + " — " + q + "?", answers.split("|")[j]]
+                  : ["", ""],
+              ),
+          };
+        }),
+      };
+    }
+    let packs = [
+      "Вокруг света",
+      "Просто космос",
+      "Кино и музыка",
+      "Морской бриз",
+      "Наука и жизнь",
+      "Тайны истории",
+    ].map((title, i) => make(title, i, [75, 75, 47, 75, 23, 75][i]));
+    packs[0].fav = packs[2].fav = true;
+    let games = [],
+      filter = 0;
+    const storage = "quiz-library-mock-v1";
+    try {
+      const saved = JSON.parse(localStorage.getItem(storage));
+      if (saved) ({ packs, games } = saved);
+    } catch {}
+    const valid = (q) => Boolean(q[0].trim() && q[1].trim());
+    const count = (p) =>
+      p.topics.reduce(
+        (n, t) => n + (t.name.trim() ? t.items.filter(valid).length : 0),
+        0,
+      );
+    const ready = (p) => count(p) === 75;
+    const uses = (id) => games.filter((g) => g.id === id);
+    const num = (n, a, b, c) =>
+      n +
+      " " +
+      (n % 100 >= 11 && n % 100 <= 14
+        ? c
+        : n % 10 === 1
+          ? a
+          : n % 10 >= 2 && n % 10 <= 4
+            ? b
+            : c);
+    function save() {
+      try {
+        localStorage.setItem(storage, JSON.stringify({ packs, games }));
+      } catch {
+        notify("Изменения доступны до закрытия страницы");
+      }
+      render();
+    }
+    let timer;
+    function notify(msg) {
+      clearTimeout(timer);
+      $("notice").textContent = msg;
+      $("notice").hidden = false;
+      timer = setTimeout(() => ($("notice").hidden = true), 3200);
+    }
+    function render() {
+      const n = packs.filter(ready).length;
+      $("stats").textContent =
+        num(packs.length, "пакет", "пакета", "пакетов") +
+        " · Готовы к игре " +
+        n +
+        " · Черновики " +
+        (packs.length - n);
+      $("filters").innerHTML = [
+        "Все пакеты",
+        "Готовые",
+        "Черновики",
+        "Избранное",
+      ]
+        .map(
+          (name, i) =>
+            '<button aria-pressed="' +
+            (i === filter) +
+            '" onclick="filter=' +
+            i +
+            ';render()">' +
+            name +
+            "</button>",
+        )
+        .join("");
+      const query = $("search").value.toLowerCase().trim();
+      $("cards").innerHTML =
+        packs
+          .map((p, id) => {
+            const ok = ready(p),
+              title = esc(p.title);
+            if (
+              ![true, ok, !ok, p.fav][filter] ||
+              ![p.title, ...p.topics.map((t) => t.name)].some((t) =>
+                t.toLowerCase().includes(query),
+              )
+            )
+              return "";
+            return (
+              '<article><button class="cover" aria-label="Открыть ' +
+              title +
+              '" onclick="detail(' +
+              id +
+              ')">' +
+              art(p.art, id) +
+              '</button><button class="star" aria-label="В избранное · ' +
+              title +
+              '" aria-pressed="' +
+              p.fav +
+              '" onclick="packs[' +
+              id +
+              "].fav=!packs[" +
+              id +
+              '].fav;save()">' +
+              star +
+              '</button><div class="info"><div class="row"><button class="name" onclick="detail(' +
+              id +
+              ')">' +
+              title +
+              '</button><span class="tag ' +
+              (ok ? "" : "draft") +
+              '">' +
+              (ok ? "Готов" : "Черновик") +
+              "</span></div><p>3 раунда · " +
+              (ok ? "15 тем · 75 вопросов" : count(p) + " из 75 вопросов") +
+              "</p><footer><small>" +
+              (uses(id).length
+                ? num(uses(id).length, "игра", "игры", "игр")
+                : "Ещё не играли") +
+              '</small><button class="action" onclick="' +
+              (ok ? "launch" : "detail") +
+              "(" +
+              id +
+              ')">' +
+              (ok ? "Создать игру" : "Продолжить") +
+              "</button></footer></div></article>"
+            );
+          })
+          .join("") ||
+        '<section class="blank"><h3>Нет подходящих пакетов</h3><p>Измените запрос или выберите другой фильтр.</p><br><button onclick="reset()">Сбросить</button></section>';
+    }
+    function reset() {
+      filter = 0;
+      $("search").value = "";
+      render();
+    }
+    const modal = $("modal");
+    function show(title, html) {
+      release();
+      modal.innerHTML =
+        '<div class="title"><h2>' +
+        esc(title) +
+        '</h2><button class="circle" aria-label="Закрыть" onclick="modal.close()">' +
+        icon("M6 6l12 12M6 18L18 6") +
+        "</button></div>" +
+        html;
+      if (!modal.open) modal.showModal();
+      modal.scrollTop = 0;
+    }
+    function createPack(copy) {
+      const src = packs[copy];
+      show(
+        src ? "Копия пакета" : "Новый пакет",
+        '<form><label>Название пакета<input required maxlength="40" name="title" placeholder="Например, Вечер пятницы" value="' +
+          (src ? esc((src.title + " · копия").slice(0, 40)) : "") +
+          '"></label><p>' +
+          (src
+            ? "Темы и вопросы можно будет менять отдельно. История игр останется у оригинала."
+            : "В пакете три раунда. В каждом пять тем по пять вопросов.") +
+          '</p><button class="primary">' +
+          (src ? "Создать копию" : "К вопросам") +
+          "</button></form>",
+      );
+      submit((data) => {
+        const p = src
+          ? JSON.parse(JSON.stringify(src))
+          : make(data.title, packs.length % 6, 0);
+        p.title = data.title;
+        p.fav = false;
+        packs.push(p);
+        reset();
+        save();
+        detail(packs.length - 1);
+      });
+    }
+    function submit(handler) {
+      modal.querySelector("form").onsubmit = (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target));
+        for (const k in data) {
+          data[k] = data[k].trim();
+          if (!data[k]) {
+            e.target.elements[k].focus();
+            return;
+          }
+        }
+        handler(data);
+      };
+    }
+    function detail(id, r) {
+      const p = packs[id],
+        n = count(p);
+      const first = p.topics.findIndex(
+        (t) => !t.name.trim() || !t.items.every(valid),
+      );
+      r = r ?? Math.max(0, Math.floor(first / 5));
+      const tabs = [0, 1, 2]
+        .map(
+          (k) =>
+            '<button aria-pressed="' +
+            (r === k) +
+            '" onclick="detail(' +
+            id +
+            "," +
+            k +
+            ')">Раунд ' +
+            (k + 1) +
+            "</button>",
+        )
+        .join("");
+      const rows = p.topics
+        .slice(r * 5, r * 5 + 5)
+        .map((t, k) => {
+          const i = r * 5 + k;
+          return (
+            '<div class="topic"><button class="theme" onclick="edit(' +
+            id +
+            "," +
+            i +
+            ',0)">' +
+            esc(t.name || "Тема " + (i + 1)) +
+            "</button>" +
+            t.items
+              .map(
+                (q, j) =>
+                  '<button class="' +
+                  (valid(q) && t.name ? "" : "missing") +
+                  '" onclick="edit(' +
+                  id +
+                  "," +
+                  i +
+                  "," +
+                  j +
+                  ')" aria-label="' +
+                  esc(t.name) +
+                  " за " +
+                  priceOf(q, j) +
+                  '">' +
+                  priceOf(q, j) +
+                  "</button>",
+              )
+              .join("") +
+            "</div>"
+          );
+        })
+        .join("");
+      const missing =
+        first < 0
+          ? 0
+          : Math.max(
+              0,
+              p.topics[first].items.findIndex((q) => !valid(q)),
+            );
+      show(
+        p.title,
+        "<p>Заполнено " +
+          n +
+          " из 75 · " +
+          (n === 75 ? "Можно создать игру" : "Синим отмечены готовые вопросы") +
+          '</p><div class="tabs">' +
+          tabs +
+          "</div>" +
+          rows +
+          '<p>Нажмите на ячейку, чтобы открыть вопрос и ответ.</p><footer><button onclick="createPack(' +
+          id +
+          ')">Сделать копию</button>' +
+          (n === 75
+            ? '<button class="primary" onclick="launch(' +
+              id +
+              ')">Создать игру</button>'
+            : '<button class="primary" onclick="edit(' +
+              id +
+              "," +
+              first +
+              "," +
+              missing +
+              ')">К пропуску</button>') +
+          "</footer>" +
+          uses(id)
+            .map(
+              (g) =>
+                '<div class="option"><strong>' +
+                esc(g.title) +
+                "</strong><small>Демо · " +
+                esc(g.date) +
+                "</small></div>",
+            )
+            .join(""),
+      );
+    }
+    const types = [
+      "Обычный",
+      "Аукцион",
+      "Кот в мешке",
+      "На скорость",
+      "Блиц",
+      "Суперблиц",
+      "Ва-банк",
+      "Двойная стоимость",
+      "Секретный вопрос",
+      "Ответ с вариантами",
+      "Правда или ложь",
+      "Числовой ответ",
+      "Письменный ответ",
+      "Вопрос для всех",
+      "Вопрос капитану",
+      "Найди ошибку",
+      "Расставь по порядку",
+      "Установи соответствие",
+      "Угадай изображение",
+      "Угадай мелодию",
+      "Угадай фильм",
+      "Постепенное открытие",
+      "Вопрос с подсказками",
+      "Финальная ставка",
+    ];
+    const priceOf = (q, j) => q[2]?.price ?? (j + 1) * 100;
+    const mediaKinds = [
+      [
+        "Фото",
+        "image/jpeg,image/png,image/webp",
+        10,
+        "M3 4H21V20H3ZM3 17l6-6 4 4 3-3 5 5M16 8a1 1 0 1 0 0 .1",
+      ],
+      ["Видео", "video/mp4,video/webm", 100, "M3 6H16V18H3ZM16 10l5-3v10l-5-3"],
+      [
+        "Аудио",
+        "audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4",
+        20,
+        "M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3h3M20 16a3 3 0 1 1-3-3h3",
+      ],
+    ];
+    // Separate immutable blobs let a copy or demo game keep its original attachment.
+    function attachment(key, file) {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(storage + "-files", 1);
+        request.onupgradeneeded = () =>
+          request.result.createObjectStore("files");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("files", file ? "readwrite" : "readonly");
+          const store = tx.objectStore("files");
+          const op = file ? store.put(file, key) : store.get(key);
+          tx.oncomplete = () => resolve(op.result);
+          tx.onabort = () => reject(tx.error);
+          db.close();
+        };
+      });
+    }
+    let previewURL;
+    function release() {
+      if (previewURL) URL.revokeObjectURL(previewURL);
+      previewURL = null;
+    }
+    modal.addEventListener("close", () => {
+      release();
+      modal.replaceChildren();
+    });
+    modal.addEventListener("cancel", (e) => {
+      if ($("picker")?.open) {
+        e.preventDefault();
+        $("picker").open = false;
+        $("picker").querySelector("summary").focus();
+      }
+    });
+    modal.addEventListener("click", (e) => {
+      if ($("picker") && !e.target.closest(".picker")) $("picker").open = false;
+    });
+    function edit(id, i, j) {
+      const t = packs[id].topics[i],
+        q = t.items[j],
+        round = Math.floor(i / 5);
+      let type = q[2]?.type ?? types[0],
+        fileKey = q[2]?.fileKey,
+        file;
+      show(
+        "Редактор вопроса",
+        `
+ <form id="editor">
+ <div class="fields">
+ <label>Тема<input name="theme" maxlength="40" placeholder="Название темы" value="${esc(t.name)}"></label>
+ <div><span class="caption">Тип вопроса</span>
+ <details class="picker" id="picker"><summary aria-label="Тип вопроса"><span id="chosen">${esc(type)}</span>${icon("M5 9l7 7 7-7")}</summary>
+ <div class="menu"><input type="search" aria-label="Поиск типа" placeholder="Найти тип вопроса" id="findType"><div class="choices" id="choices"></div></div></details></div>
+ <div class="price-field"><label for="price">Стоимость</label>
+ <div class="price-step">
+ <button type="button" id="decrease">−100</button>
+ <input id="price" type="number" min="100" max="2147483600" required step="100" inputmode="numeric" name="price" value="${priceOf(q, j)}">
+ <button type="button" id="increase">+100</button>
+ </div></div>
+ </div>
+ <label>Вопрос<textarea name="question" placeholder="Введите текст вопроса" rows="3" maxlength="500">${esc(q[0])}</textarea></label>
+ <div><div class="caption">Медиа к вопросу <small>Необязательно</small></div>
+ <div class="uploads" id="uploads">${mediaKinds.map(([label, accept, limit, path]) => `<button type="button" title="До ${limit} МБ">${icon(path)}${label}</button>`).join("")}</div>
+ <input id="upload" type="file" hidden>
+ <div id="preview" hidden></div></div>
+ <label>Ответ<input name="answer" placeholder="Правильный ответ" maxlength="240" value="${esc(q[1])}"></label>
+ <p hidden role="alert" id="problem"></p>
+ <footer><button type="button" onclick="detail(${id},${round})">Назад</button><button class="primary" id="apply">Сохранить</button></footer>
+ </form>`,
+      );
+      const form = $("editor"),
+        picker = $("picker"),
+        search = $("findType"),
+        choices = $("choices"),
+        input = $("upload"),
+        preview = $("preview"),
+        uploads = $("uploads"),
+        apply = $("apply"),
+        problem = $("problem");
+      const priceInput = $("price");
+      function syncPrice() {
+        $("decrease").disabled = priceInput.valueAsNumber <= Number(priceInput.min);
+        $("increase").disabled = priceInput.valueAsNumber >= Number(priceInput.max);
+      }
+      $("decrease").onclick = () => { priceInput.stepDown(); syncPrice(); };
+      $("increase").onclick = () => { priceInput.stepUp(); syncPrice(); };
+      priceInput.oninput = syncPrice;
+      syncPrice();
+      function warn(msg = "") {
+        problem.hidden = !msg;
+        problem.textContent = msg;
+      }
+      function list() {
+        const filtered = types.filter((name) =>
+          name.toLowerCase().includes(search.value.trim().toLowerCase()),
+        );
+        choices.replaceChildren();
+        for (const name of filtered) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = name;
+          button.setAttribute("aria-pressed", name === type);
+          if (name === type) button.append(" ✓");
+          button.onclick = () => {
+            type = name;
+            $("chosen").textContent = name;
+            picker.open = false;
+            picker.querySelector("summary").focus();
+          };
+          choices.append(button);
+        }
+        if (!filtered.length) choices.textContent = "Ничего не найдено";
+        choices.scrollTop = 0;
+      }
+      picker.ontoggle = () => {
+        if (picker.open) {
+          search.value = "";
+          list();
+          search.focus();
+        }
+      };
+      search.oninput = list;
+      search.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === "ArrowDown") {
+          e.preventDefault();
+          choices.querySelector("button")?.focus();
+        }
+      };
+      function choose(accept) {
+        input.accept = accept;
+        input.value = "";
+        input.click();
+      }
+      uploads
+        .querySelectorAll("button")
+        .forEach((btn, k) => (btn.onclick = () => choose(mediaKinds[k][1])));
+      function displayFile() {
+        release();
+        warn();
+        preview.hidden = !file && !fileKey;
+        uploads.hidden = !preview.hidden;
+        preview.replaceChildren();
+        if (preview.hidden) return;
+        if (file) {
+          const tag = file.type.startsWith("image/")
+            ? "img"
+            : file.type.split("/")[0];
+          const media = document.createElement(tag);
+          media.controls = true;
+          media.alt = "Медиа к вопросу";
+          media.preload = "metadata";
+          media.onerror = () => {
+            if (media.isConnected)
+              warn("Браузер не смог открыть файл. Проверьте формат.");
+          };
+          media.src = previewURL = URL.createObjectURL(file);
+          preview.append(media);
+        }
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML =
+          '<small></small><button type="button">Заменить</button><button type="button">Удалить</button>';
+        row.firstChild.textContent =
+          file?.name || "Файл недоступен в этом браузере";
+        row.children[1].onclick = () =>
+          choose(mediaKinds.map((k) => k[1]).join(","));
+        row.children[2].onclick = () => {
+          file = fileKey = undefined;
+          displayFile();
+        };
+        preview.append(row);
+      }
+      input.onchange = () => {
+        const selected = input.files[0];
+        if (!selected) return;
+        const kind = mediaKinds.find((k) =>
+          k[1].split(",").includes(selected.type),
+        );
+        if (
+          !kind ||
+          !input.accept.split(",").includes(selected.type) ||
+          !selected.size
+        )
+          return warn("Выберите непустой файл подходящего формата.");
+        if (selected.size > kind[2] * 1024 * 1024)
+          return warn("Максимальный размер файла — " + kind[2] + " МБ.");
+        file = selected;
+        fileKey = undefined;
+        displayFile();
+      };
+      if (fileKey) {
+        uploads.hidden = true;
+        apply.disabled = true;
+        attachment(fileKey)
+          .catch(() => null)
+          .then((saved) => {
+            if (!form.isConnected) return;
+            file = saved;
+            displayFile();
+            apply.disabled = false;
+          });
+      }
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (apply.disabled) return;
+        const data = new FormData(form),
+          price = Number(data.get("price"));
+        if (t.items.some((other, k) => k !== j && priceOf(other, k) === price))
+          return warn("Такая стоимость уже есть в этой теме. Укажите другую.");
+        if (file && !fileKey) {
+          apply.disabled = true;
+          const key = crypto.randomUUID();
+          try {
+            await attachment(key, file);
+          } catch {
+            apply.disabled = false;
+            return warn(
+              "Не удалось сохранить файл. Проверьте доступ к хранилищу браузера.",
+            );
+          }
+          if (!form.isConnected) return;
+          fileKey = key;
+        }
+        t.name = data.get("theme").trim();
+        t.items[j] = [
+          data.get("question").trim(),
+          data.get("answer").trim(),
+          { price, type, fileKey },
+        ];
+        save();
+        detail(id, round);
+      };
+    }
+    function launch(id) {
+      const p = packs[id];
+      if (!ready(p)) return detail(id);
+      show(
+        "Создать игру",
+        '<form><div class="note"><strong>' +
+          esc(p.title) +
+          '</strong><p>3 раунда · 15 тем · 75 вопросов</p></div><label>Название игры<input name="title" value="' +
+          esc(p.title) +
+          '" maxlength="40" required></label><p>Игра получит свою копию вопросов. Команды и счёт начнут с нуля. Изменения в пакете не затронут эту партию.</p><footer><button type="button" onclick="detail(' +
+          id +
+          ')">Проверить вопросы</button><button class="primary">Создать демоигру</button></footer></form>',
+      );
+      submit((data) => {
+        games.push({
+          id,
+          title: data.title,
+          date: new Date().toLocaleDateString("ru"),
+          topics: JSON.parse(JSON.stringify(p.topics)),
+        });
+        save();
+        show(
+          "Демоигра создана",
+          '<div class="note"><strong>' +
+            esc(data.title) +
+            '</strong><p>0 команд · 0 очков · 75 вопросов</p></div><p>Это макет. Партия сохранена только в этом браузере. Вход команд недоступен.</p><footer><button onclick="detail(' +
+            id +
+            ')">К пакету</button><button class="primary" onclick="modal.close()">В библиотеку</button></footer>',
+        );
+      });
+    }
+    render();
+  </script>
+</html>

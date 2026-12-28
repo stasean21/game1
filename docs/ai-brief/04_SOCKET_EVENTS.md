@@ -37,7 +37,8 @@ Payload:
 
 ```ts
 type HostCreateGamePayload = {
-  questionPackId?: string;
+  title?: string;
+  allThemes?: Theme[];
 };
 ```
 
@@ -63,10 +64,11 @@ type HostJoinGamePayload = {
 
 ### host:startGame
 
-Перевести игру из `LOBBY` в `THEME_SELECTION`.
+Перевести игру из `LOBBY` в `THEME_SELECTION`. Проверяются хотя бы одна команда, редакция набора при её передаче и заполненность полей всех раундов.
 
 ```ts
 type HostStartGamePayload = {
+  revision?: string; // Из GET или PUT редактора
   gameId: string;
   hostToken: string;
 };
@@ -87,7 +89,7 @@ type HostSelectThemesPayload = {
 Правила:
 
 - Только в статусе `THEME_SELECTION`.
-- Должно быть ровно 5 тем.
+- При промежуточном выборе допустимо от 0 до 5 разных ID. Для старта раунда требуются все 5.
 - Темы не должны быть уже использованы в прошлых раундах.
 
 ### host:startRound
@@ -136,6 +138,8 @@ type HostOpenBuzzersPayload = {
 - Сервер создаёт `buzzerDeadline`.
 - Сервер переводит игру в `BUZZER_OPEN`.
 
+В версии 0.4 только ведущему передаются `currentQuestion.answer` и ID активной попытки `currentQuestion.attemptId`. Оба решения требуют актуальный ID. При повторе сервер возвращает `MARK_FAILED` без изменения счёта.
+
 ### host:markCorrect
 
 Отметить правильный ответ.
@@ -144,6 +148,7 @@ type HostOpenBuzzersPayload = {
 type HostMarkCorrectPayload = {
   gameId: string;
   hostToken: string;
+  attemptId: string; // Из currentQuestion ведущего.
 };
 ```
 
@@ -163,6 +168,7 @@ type HostMarkCorrectPayload = {
 type HostMarkWrongPayload = {
   gameId: string;
   hostToken: string;
+  attemptId: string; // Из currentQuestion ведущего.
 };
 ```
 
@@ -186,16 +192,13 @@ type HostBurnQuestionPayload = {
 };
 ```
 
-### host:closeQuestion
+### host:closeQuestion, host:showAnswer и host:finishQuestion
 
-Закрыть вопрос без начисления очков.
+Все три команды требуют `{gameId, hostToken, questionId}`. Неверный этап, ключ или вопрос даёт `REVIEW_FAILED`.
 
-```ts
-type HostCloseQuestionPayload = {
-  gameId: string;
-  hostToken: string;
-};
-```
+- `closeQuestion` пропускает вопрос в BUZZER_OPEN. После пропуска, тайм-аута, всех ошибок или правильного ответа сервер переходит в ANSWER_RESULT. Поле outcome содержит skip, timeout, missed или correct.
+- `showAnswer` переводит ANSWER_RESULT в ANSWER_REVEALED. Только теперь публичное состояние содержит currentQuestion.answer.
+- `finishQuestion` после показа очищает активный вопрос и переводит игру в ROUND_BOARD, ROUND_BREAK или GAME_OVER.
 
 ### host:adjustScore
 
@@ -285,7 +288,7 @@ type PlayerBuzzPayload = {
 3. joinToken валиден.
 4. Статус игры BUZZER_OPEN.
 5. Есть текущий вопрос.
-6. Время не истекло.
+6. Время получения на сервере до постановки в очередь попадает в интервал [buzzerStartedAt, buzzerDeadline).
 7. Игрок не находится в excludedTeamIds.
 8. Нет уже зафиксированного answeringTeamId.
 ```

@@ -6,20 +6,31 @@ export type GameStatus =
   | "BUZZER_OPEN"
   | "PLAYER_ANSWERING"
   | "ANSWER_RESULT"
-  | "QUESTION_CLOSED"
+  | "ANSWER_REVEALED"
   | "ROUND_BREAK"
+  | "FINAL"
   | "GAME_OVER";
 
 export type QuestionStatus = "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED";
 
-export type QuestionType = "NORMAL" | "BAG" | "AUCTION";
+export type QuestionType = "NORMAL" | "BAG" | "AUCTION" | "BANK" | "BLITZ";
+export type Extras = {
+  difficulty?: string;
+  aliases?: string;
+  hint?: string;
+  explanation?: string;
+  text2?: string;
+  answer2?: string;
+  text3?: string;
+  answer3?: string;
+};
 
 export type QuestionMedia = {
   type: "image" | "audio" | "video";
   url: string;
 };
 
-export type Question = {
+export type Question = Extras & {
   id: string;
   themeId: string;
   price: number;
@@ -46,22 +57,32 @@ export type Team = {
   color?: string;
   connected: boolean;
   joinToken: string;
+  size?: number;
   socketId?: string;
   joinedAt: number;
 };
 
 export type AnswerAttempt = {
+  id?: string; // Старые сохранения не содержат ID попытки.
   teamId: string;
   questionId: string;
   buzzedAt: number;
+  reactionMs?: number;
   result?: "CORRECT" | "WRONG";
   scoreChange?: number;
 };
 
 export type CurrentQuestionState = {
+  stake?: number;
+  leader?: string;
+  passed?: string[];
+  turn?: number;
+  stage?: number;
+  hintVisible?: boolean;
   questionId: string;
   themeId: string;
   openedAt: number;
+  outcome?: "correct" | "missed" | "timeout" | "skip";
   buzzerStartedAt?: number;
   buzzerDeadline?: number;
   answeringTeamId?: string;
@@ -73,8 +94,9 @@ export type ScoreEvent = {
   id: string;
   gameId: string;
   teamId: string;
+  round?: number;
   delta: number;
-  reason: "CORRECT_ANSWER" | "WRONG_ANSWER" | "MANUAL_ADJUSTMENT";
+  reason: "CORRECT_ANSWER" | "WRONG_ANSWER" | "STAKE_TIMEOUT" | "MANUAL_ADJUSTMENT";
   questionId?: string;
   createdAt: number;
 };
@@ -89,7 +111,23 @@ export type GameSettings = {
   roundPrices: Record<number, number[]>;
 };
 
+export type QuestionLog = Pick<CurrentQuestionState, "questionId" | "openedAt" | "outcome" | "attempts"> & {
+  round: number;
+  theme: string;
+  text: string;
+  price?: number;
+  closedAt: number;
+};
+
 export type Game = {
+  roundStarterId?: string;
+  final?: import("./final").FinalState;
+  packId?: string;
+  ownerId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  history?: QuestionLog[];
+  title: string;
   id: string;
   hostToken: string;
   status: GameStatus;
@@ -106,6 +144,11 @@ export type Game = {
 };
 
 export type PublicGameState = {
+  final?: FinalView;
+  turnTeamId?: string;
+  nextTeamId?: string;
+  standings?: { teamId: string; rank: number; delta: number }[];
+  title: string;
   gameId: string;
   status: GameStatus;
   currentRound: number;
@@ -128,16 +171,48 @@ export type PublicGameState = {
       status: QuestionStatus;
     }[];
   }[];
+  roundsCount: number;
+  recentAnswers?: { teamId: string; delta: number }[];
   currentQuestion?: {
+    mode?: string;
+    difficulty?: string;
+    aliases?: string;
+    hint?: string;
+    explanation?: string;
+    hintVisible?: boolean;
+    stage?: number;
+    totals?: {name:string; delta:number}[];
+    leader?: string;
+    passed?: string[];
+    turn?: number;
+    outcome?: "correct" | "missed" | "timeout" | "skip";
     id: string;
     themeId: string;
     themeTitle: string;
     price: number;
     text: string;
-    answer: string;
+    answer?: string;
+    attemptId?: string;
     media?: QuestionMedia;
     answeringTeamId?: string;
     excludedTeamIds: string[];
     deadline?: number;
+    questionTimeLimitSeconds?: number;
+    buzzerStartedAt?: number;
+    buzzedAt?: number;
   };
+};
+
+export type FinalView = {
+ phase: "ready"|"ban"|"stake"|"writing"|"closed"|"key"|"reveal"|"rated"|"done";
+ version:number;
+ themes:{id:string;title:string}[];
+ teams:{id:string;staked:boolean;answered:boolean}[];
+ turn?:string;
+ deadline?:number;
+ question?:string;
+ media?:QuestionMedia;
+ solution?:string;
+ shown?:{id:string;stake:number;answer?:string;correct?:boolean};
+ winner?:string;
 };

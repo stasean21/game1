@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Своя игра · Кабинет организатора</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #171a22;
+      background: #f4f5f8;
+      --blue: #076bed;
+      --gray: #677182;
+      --line: #e9ecf2;
+      --green: #0aad80;
+      --orange: #ffab47;
+      --purple: #8e5de8;
+      font:
+        16px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+      letter-spacing: -0.02em;
+      color-scheme: light;
+    }
+    header,
+    section,
+    article,
+    dialog {
+      background: white;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+    }
+    main,
+    nav {
+      width: min(1180px, 93%);
+      margin: auto;
+    }
+    nav,
+    .row,
+    button,
+    .mark,
+    .pill,
+    .avatar,
+    .icon {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav {
+      height: 74px;
+      justify-content: space-between;
+    }
+    nav strong {
+      font-size: 21px;
+      letter-spacing: -0.045em;
+    }
+    .mark,
+    .icon,
+    .avatar {
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mark {
+      width: 37px;
+      height: 37px;
+      color: white;
+      background: var(--blue);
+      border-radius: 12px;
+    }
+    .mark svg {
+      width: 26px;
+      height: 26px;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .avatar {
+      width: 37px;
+      height: 37px;
+      border-radius: 50%;
+      background: #e8efff;
+      color: #1466cb;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    button,
+    input {
+      font: inherit;
+      letter-spacing: inherit;
+      border: 0;
+      border-radius: 12px;
+      background: #f1f3f7;
+      color: inherit;
+      padding: 11px 15px;
+      font-size: 14px;
+    }
+    button {
+      justify-content: center;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button:hover {
+      filter: brightness(0.96);
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    button:focus-visible,
+    input:focus {
+      outline: 3px solid #007aff55;
+      outline-offset: 2px;
+    }
+    .nav button,
+    .link {
+      background: transparent;
+      color: var(--gray);
+      font-size: 15px;
+    }
+    .nav {
+      gap: 4px;
+    }
+    .nav .on,
+    .link:hover {
+      background: #eaf3ff;
+      color: var(--blue);
+    }
+    .link {
+      color: var(--blue);
+      padding: 7px 10px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 36px;
+      letter-spacing: -0.055em;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.04em;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    small,
+    .muted {
+      color: var(--gray);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .sub {
+      margin-top: 5px;
+    }
+    .top {
+      margin: 32px 0 23px;
+    }
+    .tabs {
+      gap: 2px;
+      border-radius: 14px;
+      background: #e8ebf1;
+      padding: 4px;
+    }
+    .tabs button {
+      background: transparent;
+      color: #626c7a;
+      white-space: nowrap;
+      padding: 9px 16px;
+      border-radius: 11px;
+    }
+    .tabs .on {
+      background: white;
+      box-shadow: 0 1px 5px #1322421a;
+      color: #151921;
+    }
+    .kpis,
+    .layout {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .layout {
+      grid-template-columns: 1.75fr 1fr;
+    }
+    .layout,
+    section {
+      margin-top: 19px;
+    }
+    article,
+    section,
+    dialog {
+      border-radius: 23px;
+      padding: 24px;
+      min-width: 0;
+      box-shadow:
+        0 2px 6px #19314d07,
+        0 1px 2px #19314d08;
+    }
+    article {
+      padding: 21px 23px;
+    }
+    .icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      color: var(--c);
+      background: color-mix(in srgb, var(--c) 11%, white);
+    }
+    .kpis .row {
+      font-weight: 600;
+      color: #485365;
+      font-size: 15px;
+    }
+    .num {
+      font-size: 38px;
+      letter-spacing: -0.055em;
+      line-height: 1.1;
+      margin-top: 12px;
+      display: block;
+    }
+    .num em {
+      font-size: 19px;
+      font-style: normal;
+      letter-spacing: -0.02em;
+      color: var(--gray);
+      margin-left: 4px;
+    }
+    .kpis article {
+      position: relative;
+    }
+    .kpis small {
+      display: block;
+      margin-top: 6px;
+    }
+    .layout section {
+      margin: 0;
+    }
+    .layout .tabs button {
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .layout .tabs {
+      border-radius: 12px;
+    }
+    .legend {
+      gap: 20px;
+      font-size: 13px;
+      margin: 12px 0 6px;
+      color: #596476;
+    }
+    .key {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      background: var(--c);
+      margin-right: 7px;
+    }
+    .plot {
+      height: 176px;
+      margin: 21px 0 24px;
+      position: relative;
+      padding-left: 28px;
+    }
+    .lines {
+      position: absolute;
+      inset: 0 0 0 28px;
+    }
+    .lines div {
+      position: absolute;
+      width: 100%;
+      border-top: 1px dashed #e2e7ee;
+    }
+    .lines span {
+      position: absolute;
+      right: calc(100% + 10px);
+      transform: translateY(-55%);
+      color: var(--gray);
+      font-size: 12px;
+    }
+    .bars {
+      height: 100%;
+      display: flex;
+      gap: 3%;
+      justify-content: space-around;
+    }
+    .bars button {
+      flex: 1;
+      background: transparent;
+      height: 100%;
+      position: relative;
+      padding: 0;
+      align-items: flex-end;
+      gap: 4px;
+      border-radius: 8px;
+    }
+    .bars button:hover {
+      background: #f6f8fc;
+    }
+    .bars b {
+      display: block;
+      background: var(--c);
+      width: min(32%, 27px);
+      border-radius: 7px 7px 2px 2px;
+    }
+    .bars small {
+      position: absolute;
+      top: calc(100% + 9px);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .ring {
+      width: 168px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .ring > div {
+      width: 78%;
+      height: 78%;
+      border-radius: 50%;
+      background: white;
+      display: grid;
+      place-content: center;
+      text-align: center;
+    }
+    .ring b {
+      font-size: 34px;
+      letter-spacing: -0.06em;
+    }
+    .ring small {
+      font-size: 13px;
+    }
+    .donut {
+      margin: 28px 0;
+      gap: 24px;
+      justify-content: space-between;
+    }
+    .breakdown {
+      flex: 1;
+      min-width: 135px;
+    }
+    .breakdown .row {
+      font-size: 14px;
+      padding: 11px 0;
+      gap: 0;
+    }
+    .breakdown .row + .row {
+      border-top: 1px solid var(--line);
+    }
+    .note {
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--gray);
+    }
+    .table {
+      margin-top: 14px;
+    }
+    .line {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr 1.15fr 18px;
+      gap: 14px;
+      width: 100%;
+      text-align: left;
+      padding: 14px 0;
+      border-radius: 0;
+      background: white;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 500;
+      border-top: 1px solid var(--line);
+    }
+    .line.head {
+      border: 0;
+      font-size: 13px;
+      color: var(--gray);
+      padding: 4px 0 11px;
+    }
+    .line strong {
+      font-size: 16px;
+    }
+    .line > svg {
+      color: #8690a1;
+      width: 17px;
+    }
+    .pill {
+      width: fit-content;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 11px;
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 25px;
+      white-space: nowrap;
+    }
+    .mini {
+      position: relative;
+      background: linear-gradient(150deg, var(--c), var(--d));
+      width: 50px;
+      height: 36px;
+      border-radius: 9px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .mini:before,
+    .mini:after {
+      content: "";
+      position: absolute;
+      inset: -10% 12% 27% 32%;
+      border-radius: 50%;
+      background: linear-gradient(150deg, #fff6c4, #ffa8b9);
+    }
+    .mini:after {
+      inset: 45% -15% -45% -12%;
+      background: #ffffff55;
+      transform: rotate(-18deg);
+      box-shadow: 0 -6px #ffffff38;
+    }
+    .mini.m1:before {
+      border-radius: 0;
+      transform: rotate(45deg);
+      background: #fff8;
+      inset: 40% 4% -40% 40%;
+    }
+    .mini.m2:before {
+      background: #fff6;
+      box-shadow: -14px 6px #fff5;
+    }
+    .filters {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .filters input {
+      flex: 1;
+      min-width: 140px;
+    }
+    .filters .tabs {
+      flex-wrap: wrap;
+    }
+    .list {
+      margin: 16px 0 0;
+    }
+    .item {
+      padding: 13px 0;
+      border-top: 1px solid var(--line);
+    }
+    .item b {
+      white-space: nowrap;
+    }
+    .meter {
+      height: 7px;
+      background: #ebeff5;
+      border-radius: 8px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .meter div {
+      height: 100%;
+      background: var(--c);
+      border-radius: 8px;
+    }
+    main {
+      padding-bottom: 40px;
+    }
+    dialog {
+      border: 0;
+      width: min(760px, 94%);
+      max-height: 91dvh;
+      overflow: auto;
+      color: inherit;
+      padding: 28px;
+    }
+    dialog::backdrop {
+      background: #12254950;
+      backdrop-filter: blur(6px);
+    }
+    .chart {
+      width: 100%;
+      height: auto;
+    }
+    .ranking {
+      gap: 8px;
+      margin: 22px 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .ranking div {
+      padding: 14px;
+      background: #f5f7fb;
+      border-radius: 14px;
+    }
+    .ranking b {
+      font-size: 23px;
+      display: block;
+      margin-top: 5px;
+      color: var(--c);
+    }
+    .ranking small {
+      font-size: 13px;
+    }
+    .review {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .review summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .event {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .empty {
+      padding: 40px;
+      text-align: center;
+      color: var(--gray);
+    }
+    @media (max-width: 1100px) {
+      .donut {
+        flex-direction: column;
+        margin: 15px 0;
+      }
+      .breakdown {
+        width: 100%;
+      }
+      .breakdown .row {
+        padding: 5px 0;
+      }
+      .ring {
+        width: 134px;
+      }
+      .layout {
+        grid-template-columns: 1.6fr 1fr;
+      }
+      .plot {
+        margin-top: 45px;
+      }
+      .kpis article {
+        padding: 16px;
+      }
+      .kpis .row {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 850px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .kpis {
+        grid-template-columns: 1fr 1fr;
+      }
+      .donut {
+        flex-direction: row;
+      }
+      .plot {
+        margin-top: 20px;
+      }
+      .top {
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .nav {
+        order: 3;
+        flex-basis: 100%;
+        justify-content: center;
+      }
+      nav {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 14px 0;
+      }
+      .line {
+        grid-template-columns: 2fr 1fr 1fr 16px;
+      }
+      .line > *:nth-child(3),
+      .line > *:nth-child(4) {
+        display: none;
+      }
+      .line .mini {
+        display: none;
+      }
+      .top .tabs {
+        margin: 0;
+      }
+      .line strong {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 570px) {
+      .kpis,
+      .layout {
+        gap: 10px;
+      }
+      .kpis article {
+        padding: 14px;
+      }
+      .kpis .row {
+        gap: 7px;
+        font-size: 13px;
+      }
+      .kpis .icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+      }
+      .num {
+        font-size: 30px;
+      }
+      .kpis small {
+        font-size: 12px;
+      }
+      .line {
+        grid-template-columns: 1fr auto 16px;
+        gap: 5px;
+      }
+      .line > *:nth-child(2) {
+        display: none;
+      }
+      .pill {
+        font-size: 11px;
+      }
+      .layout .row:first-child {
+        flex-wrap: wrap;
+      }
+      .layout .tabs {
+        margin: 0;
+      }
+      .top .tabs {
+        width: 100%;
+      }
+      .tabs button {
+        padding: 8px;
+        flex: 1;
+        font-size: 13px;
+      }
+      .nav button {
+        font-size: 14px;
+        padding: 10px;
+      }
+      section,
+      dialog {
+        padding: 16px;
+      }
+      h1 {
+        font-size: 29px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      .link {
+        font-size: 13px;
+      }
+      .ring {
+        width: 122px;
+      }
+      .donut {
+        gap: 12px;
+      }
+      .breakdown .row {
+        font-size: 13px;
+      }
+      .ring b {
+        font-size: 28px;
+      }
+      .ranking div {
+        padding: 9px;
+      }
+      .ranking b {
+        font-size: 18px;
+      }
+      .ranking small {
+        font-size: 11px;
+      }
+      .ranking {
+        font-size: 13px;
+      }
+      .bars small {
+        font-size: 10px;
+      }
+      .bars button {
+        gap: 2px;
+      }
+      .bars b {
+        border-radius: 4px 4px 0 0;
+      }
+      .top {
+        margin-top: 23px;
+      }
+      .event {
+        flex-wrap: wrap;
+      }
+    }
+    .days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-top: 22px;
+      text-align: center;
+    }
+    .days span {
+      padding: 9px 0;
+      border-radius: 9px;
+      font-size: 14px;
+    }
+  </style>
+  <body>
+    <header>
+      <nav>
+        <div class="row">
+          <div id="logo" class="mark"></div>
+          <strong>Своя игра</strong>
+        </div>
+        <div class="nav row" id="nav"></div>
+        <div class="row">
+          <small>Демо</small
+          ><span class="avatar" title="Анна Крылова · Организатор">АК</span>
+        </div>
+      </nav>
+    </header>
+    <main id="root"></main>
+    <dialog id="report"></dialog>
+    <script>
+      const paths = [
+        "M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4",
+        "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+        "M7 4v16l13-8Z",
+        "M4 12l5 5L20 6",
+        "M13 21H3v-2a5 5 0 0 1 10 0v2M8 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8M15 4a4 4 0 0 1 0 7m1 3q5 0 5 7h-5",
+        "M9 5l7 7-7 7",
+        "M6 6l12 12M6 18L18 6",
+        "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l4 2",
+      ];
+      const icon = (i) =>
+        '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+        paths[i] +
+        '"/></svg>';
+      const colors = ["#1677f9", "#925ce8", "#11ac83", "#ef962d"],
+        names = ["Орбита", "Вектор", "Искра"],
+        labels = ["Завершена", "Идёт", "Прервана", "Черновик", "Запланирована"],
+        titles = [
+          "Вечер пятницы",
+          "Кино и музыка",
+          "Вокруг света",
+          "Наука и жизнь",
+          "Просто космос",
+          "Квиз для друзей",
+          "Большая перемена",
+          "Лига знатоков",
+          "Финальный раунд",
+          "Истории города",
+          "Семейный турнир",
+          "Время открытий",
+        ];
+      const fmt = (n) => n.toLocaleString("ru-RU"),
+        sum = (a, f) => a.reduce((s, x) => s + f(x), 0),
+        pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—"),
+        avg = (a, f) => (a.length ? sum(a, f) / a.length : null);
+      const duration = (n) =>
+        !n
+          ? "—"
+          : (n >= 60 ? Math.floor(n / 60) + " ч " : "") + (n % 60) + " мин";
+      const date = (n) =>
+        new Date(Date.UTC(2026, 11, 20 - n))
+          .toLocaleDateString("ru-RU", {
+            day: "numeric",
+            month: "short",
+            timeZone: "UTC",
+          })
+          .replace(".", "");
+      let seed = 124;
+      function rand(n) {
+        seed = (seed * 16807) % 2147483647;
+        return Math.floor((seed / 2147483647) * n);
+      }
+      const games = [];
+      for (let day = 0; day < 90; day++) {
+        const number =
+          day === 0 ? 2 : day % 7 === 1 ? 2 : day % 7 === 4 ? 0 : rand(2);
+        for (let k = 0; k < number; k++) {
+          const id = games.length,
+            status =
+              id === 1
+                ? 1
+                : id === 2
+                  ? 3
+                  : id === 4
+                    ? 4
+                    : id % 9 === 5
+                      ? 2
+                      : id % 10 === 6
+                        ? 3
+                        : 0;
+          const teams =
+            status > 2
+              ? []
+              : names.slice(0, 2 + rand(2)).map((name, i) => ({
+                  name,
+                  size: [1, 3, 5][rand(3)],
+                  scores: [0],
+                  color: colors[i],
+                }));
+          const events = [];
+          const count = status === 0 ? 75 : status < 3 ? 15 + rand(43) : 0;
+          for (let i = 0; i < count; i++) {
+            const price = 100 * (1 + (i % 5)),
+              first = rand(teams.length),
+              type = rand(100),
+              attempts = [];
+            if (type >= 10) {
+              const ok = type > 34;
+              attempts.push({
+                team: first,
+                delta: ok ? price : -price,
+                time: 1 + rand(87) / 10,
+              });
+              if (!ok && type > 16)
+                attempts.push({
+                  team: (first + 1) % teams.length,
+                  delta: price,
+                  time: 1 + rand(50) / 10,
+                });
+            }
+            const adjustment = i === 24 && id % 3 === 0 ? 100 : 0;
+            teams.forEach((v, t) =>
+              v.scores.push(
+                v.scores.at(-1) +
+                  sum(attempts, (a) => (a.team === t ? a.delta : 0)) +
+                  (t === 0 ? adjustment : 0),
+              ),
+            );
+            events.push({
+              topic: [
+                "Космос",
+                "Музыка",
+                "Кино",
+                "География",
+                "Наука",
+                "История",
+                "Спорт",
+                "Литература",
+              ][(id + Math.floor(i / 5)) % 8],
+              price,
+              attempts,
+              adjustment,
+              seconds:
+                type < 5 ? 30 : (type <= 16 && type >= 10 ? 32 : 20) + rand(50),
+              outcome:
+                type < 5
+                  ? "Время вышло"
+                  : type < 10
+                    ? "Пропущен"
+                    : type <= 16
+                      ? "Время вышло"
+                      : "Верно",
+            });
+          }
+          games.push({
+            id,
+            title: titles[id % titles.length],
+            day,
+            status,
+            teams,
+            events,
+            minutes: Math.ceil(sum(events, (x) => x.seconds) / 60),
+          });
+        }
+      }
+      let page = 0,
+        period = 1,
+        metric = 0,
+        statusFilter = 0,
+        search = "",
+        bucket = null;
+      const periods = [7, 30, 90],
+        tabs = (items, value, fn, cls = "tabs") =>
+          '<div class="row ' +
+          cls +
+          '">' +
+          items
+            .map(
+              (v, i) =>
+                '<button aria-pressed="' +
+                (value === i) +
+                '" class="' +
+                (value === i ? "on" : "") +
+                '" onclick="' +
+                fn +
+                "(" +
+                i +
+                ')">' +
+                v +
+                "</button>",
+            )
+            .join("") +
+          "</div>";
+      const filtered = () => games.filter((g) => g.day < periods[period]);
+      const started = (g) => g.status <= 2,
+        finished = (g) => g.status === 0;
+      const card = (i, label, value, note) =>
+        `<article><div class="row"><div class="icon" style="--c:${colors[(i - 1) % 4]}">${icon(i)}</div>${label}</div><b class="num">${value}</b><small>${note}</small></article>`;
+      function switchPage(i) {
+        page = i;
+        statusFilter = 0;
+        search = "";
+        bucket = null;
+        render();
+      }
+      function setPeriod(i) {
+        period = i;
+        bucket = null;
+        render();
+      }
+      function setMetric(i) {
+        metric = i;
+        render();
+      }
+      function setStatus(i) {
+        statusFilter = i;
+        render();
+      }
+      function groups() {
+        const step = [1, 5, 15][period];
+        return Array.from({ length: periods[period] / step }, (_, i) => {
+          const from = periods[period] - i * step - 1;
+          const list = filtered().filter(
+            (g) => g.day <= from && g.day > from - step && started(g),
+          );
+          return {
+            label: date(from),
+            list,
+            values: metric
+              ? [
+                  list.reduce((v, g) => v + g.teams.length, 0),
+                  sum(list, (g) => sum(g.teams, (t) => t.size)),
+                ]
+              : [list.length, list.filter(finished).length],
+          };
+        });
+      }
+      function showGroup(i) {
+        switchPage(1);
+        bucket = i;
+        render();
+      }
+      function chart() {
+        const bars = groups(),
+          step = Math.max(
+            1,
+            Math.ceil(Math.max(...bars.flatMap((x) => x.values)) / 4),
+          );
+        const keys = metric
+          ? ["Команд", "Участников"]
+          : ["Проведено", "Завершено"];
+        return `<section><div class="row"><h2>Активность</h2><div class="push">${tabs(["Игры", "Участники"], metric, "setMetric")}</div></div>
+ <div class="row legend">${keys.map((v, i) => '<span><i class="key" style="--c:' + colors[i ? 2 : 0] + '"></i>' + v + "</span>").join("")}<span class="push">${["По дням", "По 5 дней", "По 15 дней"][period]}</span></div>
+ <div class="plot"><div class="lines">${[0, 1, 2, 3, 4].map((n) => '<div style="bottom:' + n * 25 + '%"><span>' + n * step + "</span></div>").join("")}</div>
+ <div class="bars">${bars.map((g, i) => `<button onclick="showGroup(${i})" title="${g.label} · ${keys[0]} — ${g.values[0]}, ${keys[1]} — ${g.values[1]}">${g.values.map((v, k) => '<b style="height:' + (v / (step * 4)) * 100 + "%;--c:" + colors[k ? 2 : 0] + '"></b>').join("")}<small>${g.label}</small></button>`).join("")}</div></div></section>`;
+      }
+      function ring(list) {
+        const values = [0, 1, 2].map(
+            (n) => list.filter((g) => g.status === n).length,
+          ),
+          a = (100 * values[0]) / list.length,
+          b = (100 * values[1]) / list.length;
+        return `<section><h2>До финала</h2><div class="row donut"><div class="ring" style="background:conic-gradient(var(--green) ${a}%,var(--blue) ${a}% ${a + b}%,var(--orange) ${a + b}%)"><div><b>${pct(values[0], list.length)}</b><small>завершено</small></div></div>
+ <div class="breakdown">${["Завершены", "Идут", "Прерваны"].map((l, i) => '<div class="row"><i class="key" style="--c:' + ["var(--green)", "var(--blue)", "var(--orange)"][i] + '"></i>' + l + '<b class="push">' + values[i] + "</b></div>").join("")}</div></div><p class="note">Завершено ${values[0]} из ${list.length} запущенных игр. Черновики и запланированные игры исключены.</p></section>`;
+      }
+      const pill = (s) =>
+        `<span class="pill" style="--ink:${["#087450", "#1066cb", "#a96105", "#606a7c", "#763fbb"][s]};--bg:${["#e3f8ef", "#e5f1ff", "#fff2de", "#eef0f4", "#f3eaff"][s]}">${labels[s]}</span>`;
+      function rows(list) {
+        return list.length
+          ? `<div class="line head"><span>Название игры</span><span>Дата</span><span>Команды</span><span>Время</span><span>Статус</span><span></span></div>` +
+              list
+                .map(
+                  (g) =>
+                    `<button class="line" onclick="detail(${g.id})"><span class="row"><span class="mini m${g.id % 3}" style="--c:${colors[g.id % 4]};--d:${colors[(g.id + 1) % 4]}"></span><strong>${g.title}</strong></span><span>${date(g.day)}</span><span>${g.teams.length || "—"}</span><span>${duration(g.minutes)}</span>${pill(g.status)}${icon(5)}</button>`,
+                )
+                .join("")
+          : '<p class="empty">Нет игр по выбранным фильтрам</p>';
+      }
+      function updateRows() {
+        const list = bucket === null ? filtered() : groups()[bucket].list;
+        document.getElementById("table").innerHTML = rows(
+          list.filter(
+            (g) =>
+              (!statusFilter || g.status === statusFilter - 1) &&
+              g.title.toLowerCase().includes(search.trim().toLowerCase()),
+          ),
+        );
+      }
+      function historyView() {
+        return `<section><div class="row"><h2>${bucket === null ? "История игр" : "Игры с " + groups()[bucket].label}</h2>${bucket === null ? "" : '<button class="link push" onclick="switchPage(1)">Сбросить интервал</button>'}</div><div class="filters"><input type="search" placeholder="Поиск по названию" aria-label="Поиск по названию" oninput="search=this.value;updateRows()">${tabs(["Все", ...labels], statusFilter, "setStatus")}</div><div id="table" class="table"></div></section>`;
+      }
+      function analytics(list) {
+        const events = list.flatMap((g) => g.events),
+          attempts = events.flatMap((e) => e.attempts),
+          good = attempts.filter((a) => a.delta > 0).length;
+        const plot = (title, values) =>
+          `<section><h2>${title}</h2><div class="list">${values.map(([k, n, total], i) => `<div class="item"><div class="row">${k}<b class="push">${fmt(n)} · ${pct(n, total)}</b></div><div class="meter"><div style="--c:${colors[i]};width:${pct(n, total)}"></div></div></div>`).join("")}</div></section>`;
+        return `<div class="kpis">${
+          card(1, "Вопросов", fmt(events.length), "Разыграно") +
+          card(3, "Точность", pct(good, attempts.length), "По всем попыткам") +
+          card(
+            7,
+            "Реакция",
+            avg(attempts, (a) => a.time)
+              .toFixed(1)
+              .replace(".", ",") + " с",
+            "Среднее до нажатия",
+          ) +
+          card(
+            4,
+            "Участников",
+            sum(list, (g) => sum(g.teams, (t) => t.size)),
+            "По составам команд",
+          )
+        }</div><div class="layout">${plot(
+          "Исходы вопросов",
+          ["Верно", "Время вышло", "Пропущен"].map((x) => [
+            x,
+            events.filter((e) => e.outcome === x).length,
+            events.length,
+          ]),
+        )}${plot("Ответы команд", [
+          ["Верные", good, attempts.length],
+          ["Ошибки", attempts.length - good, attempts.length],
+        ])}</div><section><h2>Точность по стоимости вопроса</h2>${[
+          100, 200, 300, 400, 500,
+        ]
+          .map((v) => {
+            const a = events
+              .filter((e) => e.price === v)
+              .flatMap((e) => e.attempts);
+            return (
+              '<div class="row item">' +
+              v +
+              " очков <small>" +
+              a.length +
+              ' попыток</small><b class="push">' +
+              pct(a.filter((e) => e.delta > 0).length, a.length) +
+              "</b></div>"
+            );
+          })
+          .join("")}</section>${topicsAndDays(list, events)}`;
+      }
+      function topicsAndDays(list, events) {
+        const themes = [...new Set(events.map((e) => e.topic))]
+          .map((topic) => {
+            const selected = events.filter((e) => e.topic === topic);
+            return {
+              topic,
+              played: selected.length,
+              solved: selected.filter((e) => e.outcome === "Верно").length,
+            };
+          })
+          .sort((a, b) => b.played - a.played);
+        const days = Array.from(
+          { length: periods[period] },
+          (_, i) => periods[period] - 1 - i,
+        );
+        return `<div class="layout"><section><h2>Популярные темы</h2><p class="muted sub">Разыграно вопросов и доля верных решений</p><div class="list">${themes.map((t) => `<div class="row item">${t.topic}<small class="push">${t.played} вопр.</small><b>${pct(t.solved, t.played)}</b></div>`).join("")}</div></section><section><h2>Календарь игр</h2><p class="muted sub">Запуски за день · от светлого к тёмному</p><div class="days">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((d) => "<small>" + d + "</small>").join("")}${days
+          .map((d, i) => {
+            const n = list.filter((g) => g.day === d).length;
+            return `<span title="${date(d)} · запусков ${n}" style="${i === 0 ? "grid-column:" + (7 - (d % 7)) + ";" : ""}background:${["#f1f3f8", "#cee3ff", "#1b74eb"][n]};color:${n === 2 ? "white" : "#324462"}">${date(d).split(" ")[0]}</span>`;
+          })
+          .join("")}</div></section></div>`;
+      }
+      function render() {
+        logo.innerHTML = icon(0);
+        nav.innerHTML = tabs(
+          ["Обзор", "Мои игры", "Аналитика"],
+          page,
+          "switchPage",
+          "nav",
+        );
+        const list = filtered(),
+          live = list.filter(started),
+          done = live.filter(finished);
+        root.innerHTML =
+          `<div class="row top"><div><h1>${["Обзор игр", "Мои игры", "Аналитика"][page]}</h1><p class="muted sub">Кабинет организатора · ${date(periods[period] - 1)} — 20 дек. 2026</p></div><div class="push">${tabs(["7 дней", "30 дней", "90 дней"], period, "setPeriod")}</div></div>` +
+          (page === 0
+            ? `<div class="kpis">${
+                card(1, "Создано игр", list.length, "Включая черновики") +
+                card(2, "Проведено", live.length, "Запущенные игры") +
+                card(3, "Завершено", done.length, "Доиграли до финала") +
+                card(
+                  4,
+                  "Команд",
+                  sum(live, (g) => g.teams.length),
+                  "Участий за период",
+                )
+              }</div><div class="layout">${chart() + ring(live)}</div><section><div class="row"><h2>Последние игры</h2><button class="link push" onclick="switchPage(1)">Все игры ${icon(5)}</button></div><div class="table">${rows(list.slice(0, 5))}</div></section>`
+            : page === 1
+              ? historyView()
+              : analytics(live));
+        if (page === 1) {
+          root.querySelector("input").value = search;
+          updateRows();
+        }
+        if (page !== 1)
+          root.insertAdjacentHTML(
+            "beforeend",
+            '<div class="row hint muted" style="padding:18px 0">Среднее время завершённой игры · ' +
+              duration(Math.round(avg(done, (g) => g.minutes))) +
+              "</div>",
+          );
+      }
+      function detail(id) {
+        const g = games[id],
+          teams = [...g.teams].sort(
+            (a, b) => b.scores.at(-1) - a.scores.at(-1),
+          ),
+          n = g.events.length;
+        const max = Math.max(100, ...teams.flatMap((t) => t.scores)),
+          min = Math.min(0, ...teams.flatMap((t) => t.scores));
+        const curve = (t) =>
+          t.scores
+            .map(
+              (s, i) =>
+                (i ? "L" : "M") +
+                (5 + (670 * i) / n) +
+                " " +
+                (152 - (144 * (s - min)) / (max - min)),
+            )
+            .join(" ");
+        const leader = teams
+          .filter((t) => t.scores.at(-1) === maxScore())
+          .map((t) => t.name);
+        function maxScore() {
+          return teams[0]?.scores.at(-1);
+        }
+        report.innerHTML =
+          `<div class="row"><h2>${g.title}</h2><button class="push" aria-label="Закрыть" onclick="report.close()">${icon(6)}</button></div><p class="muted sub">${date(g.day)} 2026 · ${labels[g.status]}${n ? " · " + duration(g.minutes) : ""}</p>` +
+          (!n
+            ? '<p class="empty">Игра ещё не началась. Статистика появится после запуска.</p>'
+            : `<div class="ranking">${teams.map((t, i) => `<div style="--c:${t.color}">${i + 1}. ${t.name}<b>${fmt(t.scores.at(-1))}</b><small>${t.size} чел.</small></div>`).join("")}</div><div class="row"><h3>Динамика очков</h3><small class="push">${finished(g) ? (leader.length > 1 ? "Ничья" : "Победитель") : "Лидер"} · ${leader.join(", ")}</small></div>
+ <svg class="chart" viewBox="0 0 680 168">${[8, 56, 104, 152].map((y) => '<path d="M5 ' + y + 'h670" stroke="#e1e6ee" stroke-dasharray="4 4"/>').join("")}${teams.map((t) => '<path d="' + curve(t) + '" stroke="' + t.color + '" stroke-width="3" stroke-linejoin="round" fill="none"/>').join("")}</svg>
+ ${[0, 1, 2]
+   .filter((i) => n > 25 * i)
+   .map(
+     (i) =>
+       '<div class="row item">Раунд ' +
+       (i + 1) +
+       '<span class="push"></span>' +
+       teams
+         .map(
+           (t) =>
+             '<b style="color:' +
+             t.color +
+             '">' +
+             fmt(t.scores[Math.min(n, (i + 1) * 25)] - t.scores[i * 25]) +
+             "</b>",
+         )
+         .join("") +
+       "</div>",
+   )
+   .join("")}
+ <details class="review"><summary>История вопросов · ${n}</summary>${g.events.map((e, i) => `<div class="event row"><b>№ ${i + 1} · ${e.topic}</b><small>${e.price} очков · ${e.seconds} с</small><span class="push">${e.attempts.map((a) => names[a.team] + " " + (a.delta > 0 ? "+" : "") + a.delta + " (" + a.time.toFixed(1) + " с)").join(" → ")} ${e.outcome === "Верно" ? "" : e.outcome}${e.adjustment ? " · Поправка Орбите +100" : ""}</span></div>`).join("")}</details>`);
+        report.showModal();
+      }
+      render();
+    </script>
+  </body>
+</html>
