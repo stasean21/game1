@@ -1,3 +1,4 @@
+import {canPlay,enter,memberFor,publicMembers,type Enter} from "./phone";
 import {hostFinal,submitFinal,closeWriting} from "./final";
 import { packs } from "./routes/packs";
 import path from "path";
@@ -26,7 +27,7 @@ import {
   removeTeam,
   adjustScore,
 } from "./gameEngine";
-import { editorRevision, validateEditorThemes } from "./gameValidation";
+import { classicGrid, isClassic, editorRevision, validateEditorThemes } from "./gameValidation";
 import { inGameOrder } from "./gameQueue";
 import { store } from "./store";
 import { persistenceService } from "./services/PersistenceService";
@@ -200,7 +201,7 @@ app.get("/api/games/:gameId/editor", async (req, res) => {
     return res.json({
       title: game.title,
       allThemes: game.allThemes,
-      classic: Boolean(game.packId && game.allThemes.length === 20),
+      classic: isClassic(game),
       revision: editorRevision(game.allThemes, game.title),
       settings: {
         roundsCount: game.settings.roundsCount,
@@ -231,9 +232,7 @@ app.put("/api/games/:gameId/editor", writeGame(async (req, res) => {
     }
     const validationError = validateEditorThemes(allThemes, req.body?.draft === true);
     if (validationError) return res.status(400).json({ error: validationError });
-    if (game.packId && game.allThemes.length === 20 &&
-        (allThemes.length !== 20 || allThemes.some((t: import("./types").Theme) =>
-          t.questions.length !== 5 || t.questions.some((q,i) => q.price !== (i+1)*100)))) {
+    if (isClassic(game) && !classicGrid(allThemes)) {
       return res.status(400).json({error:"В классическом пакете 20 тем по пять вопросов с автоматической ценой"});
     }
     game.title = title.trim();
@@ -257,6 +256,16 @@ function broadcastGameState(game: Game) {
   const hostRoom = `host:${game.id}`;
   io.to(`game:${game.id}`).except(hostRoom).emit("game:state", getPublicGameState(game));
   io.to(hostRoom).emit("game:state", getHostGameState(game));
+  for(const t of game.teams){
+    if(!t.roster)continue;
+    const members=game.status==="LOBBY"?publicMembers(t):undefined;
+    for(const m of t.roster.members){
+      if(!m.socketId||socketTeamMap.get(m.socketId)?.teamId!==t.id)continue;
+      io.to(m.socketId).emit("phone:state",{
+        gameId:game.id,teamId:t.id,id:m.id,captain:m.id===t.roster.captain,members,
+      });
+    }
+  }
   for (const entry of game.final?.entries ?? []) {
     const sid=game.teams.find(t=>t.id===entry.id)?.socketId;
     if(sid && socketTeamMap.get(sid)?.teamId===entry.id)
@@ -281,7 +290,7 @@ function startBuzzerTimer(gameId: string, deadline: number) {
       broadcastGameState(game);
       return;
     }
-    if (!game || game.status !== "BUZZER_OPEN") return;
+    if (!game || game.status !== "BUZZER_OPEN" || game.currentQuestionState?.buzzerDeadline!==deadline) return;
     console.log(`[timer] question burned by timeout in game ${gameId}`);
     await burnQuestion(game);
     broadcastGameState(game);
@@ -378,9 +387,41 @@ io.on("connection", (socket) => {
     socket.emit("game:state", getHostGameState(game));
   });
 
+  // Только сохранённый вопрос и только на уже подключённом табло.
+  onGame("host:preview", async (payload: {gameId:string; hostToken:string; questionId:string; revision:string}, _time, callback) => {
+    if (typeof callback !== "function") return;
+    const game = await store.getGame(payload.gameId);
+    if (!game || game.status !== "LOBBY" || game.hostToken !== payload.hostToken ||
+        payload.revision !== editorRevision(game.allThemes, game.title)) {
+      return callback("Обновите редактор и сохраните изменения.");
+    }
+    const theme = game.allThemes.find(t => t.questions.some(q => q.id === payload.questionId));
+    const q = theme?.questions.find(q => q.id === payload.questionId);
+    if (!theme || !q?.text.trim()) return callback("Сначала заполните вопрос.");
+    const room = "display:" + game.id;
+    if (!io.sockets.adapter.rooms.get(room)?.size) return callback("Сначала откройте общий экран.");
+    io.to(room).emit("display:preview", { gameId:game.id, title:theme.title, text:q.text,
+      image:q.media?.type==="image" ? q.media.url : q.mediaType==="image" ? q.mediaUrl : undefined });
+    callback("Вопрос отправлен на табло на 20 секунд.");
+  });
+
   onGame("host:startGame", async (payload: { gameId: string; hostToken: string; revision?: string }) => {
     const game = await store.getGame(payload.gameId);
     if (!game) { socket.emit("error", { code: "GAME_NOT_FOUND", message: "Игра не найдена" }); return; }
+    if (game.status==="LOBBY" && game.hostToken===payload.hostToken) {
+      for (const theme of game.allThemes) {
+        for (const [i,q] of theme.questions.entries()) {
+          const url = q.media?.url ?? q.mediaUrl;
+          if (!q.media && !q.mediaType && !url) continue;
+          if (typeof url !== "string" || !/^\/uploads\/[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(url) ||
+              !await fs.promises.stat(path.join(uploadsDir,path.basename(url))).then(f=>f.isFile(),()=>false)) {
+            socket.emit("error",{code:"START_FAILED",questionId:q.id,
+              message:"Вложение недоступно · "+theme.title+" · вопрос "+(i+1)+". Замените или удалите файл."});
+            return;
+          }
+        }
+      }
+    }
     const result = await startGame(game, payload.hostToken, payload.revision);
     if (!result.ok) { socket.emit("error", { code: "START_FAILED", message: result.error }); return; }
     console.log(`[host] started game ${game.id}`);
@@ -399,16 +440,18 @@ io.on("connection", (socket) => {
     broadcastGameState(game);
   });
 
-  onGame("player:final",async (payload:{gameId:string;teamId:string;joinToken:string;action:string;value:unknown},receivedAt)=>{
+  onGame("player:final",async (payload:{gameId:string;teamId:string;joinToken:string;action:string;value:unknown},receivedAt,ack)=>{
     const game=await store.getGame(payload.gameId);
     const team=game?.teams.find(t=>t.id===payload.teamId);
-    if(!game || !team || team.socketId!==socket.id || team.joinToken!==payload.joinToken ||
+    if(!game || !team || team.socketId!==socket.id || !canPlay(team,socket.id,payload.joinToken) ||
        !submitFinal(game,team.id,payload.action,payload.value,receivedAt)){
+      if(typeof ack==="function")ack(false);
       socket.emit("error",{code:"FINAL_FAILED",message:"Не удалось принять ставку или ответ. Проверьте данные и время."});
       return;
     }
     game.updatedAt=Date.now();
     await persistenceService.saveGame(game);
+    if(typeof ack==="function")ack(true);
     if(game.final?.phase==="closed")clearBuzzerTimer(game.id);
     broadcastGameState(game);
   });
@@ -591,6 +634,42 @@ io.on("connection", (socket) => {
 
   // ── Игрок ────────────────────────────────────────────────────────────────
 
+  socket.on("phone:ping",(ack)=>{if(typeof ack==="function")ack(Date.now())});
+  onGame("phone:enter",async(p:Enter,_now,ack)=>{
+    if(typeof ack!=="function")return;
+    if(socketTeamMap.has(socket.id))return ack({error:"Устройство уже подключено"});
+    const game=await store.getGame(p.gameId);
+    if(!game)return ack({error:"Игра не найдена",gone:true});
+    const result=await enter(game,p,socket.id,joinTeam);
+    if(!result.team)return ack(result);
+    const {team,member,previous}=result;
+    if(previous&&previous!==socket.id){
+      const old=io.sockets.sockets.get(previous);
+      old?.emit("phone:replaced");
+      old?.leave("game:"+game.id);
+      socketTeamMap.delete(previous);
+    }
+    if(!socket.connected){await setTeamDisconnected(game,socket.id);broadcastGameState(game);return}
+    socketTeamMap.set(socket.id,{gameId:game.id,teamId:team.id});
+    socket.join("game:"+game.id);
+    ack({teamId:team.id,id:member.id,captain:team.roster!.captain===member.id});
+    broadcastGameState(game);
+  });
+
+  onGame("phone:lobby",async(p:{gameId:string;teamId:string;token:string;action:string;ready?:boolean},_time,ack)=>{
+    if(typeof ack!=="function")return;
+    const game=await store.getGame(p.gameId);
+    const team=game?.teams.find(t=>t.id===p.teamId);
+    const m=team&&memberFor(team,socket.id,p.token);
+    if(!game||game.status!=="LOBBY"||!team?.roster||!m)return ack(false);
+    if(p.action==="test")return ack(true);
+    if(p.action==="ready"&&typeof p.ready==="boolean")m.ready=p.ready;
+    else return ack(false);
+    await persistenceService.saveGame(game);
+    ack(true);
+    broadcastGameState(game);
+  });
+
   onGame(
     "player:join",
     async (
@@ -628,15 +707,21 @@ io.on("connection", (socket) => {
 
   onGame(
     "player:buzz",
-    async (payload: { gameId: string; teamId: string; joinToken: string }, receivedAt) => {
+    async (payload: { gameId: string; teamId: string; joinToken: string; questionId?:string; deadline?:number }, receivedAt, ack) => {
       const game = await store.getGame(payload.gameId);
       if (!game) return;
-      const result = await handleBuzz(game, payload.teamId, payload.joinToken, receivedAt);
+      const team=game.teams.find(t=>t.id===payload.teamId);
+      if(!team||!canPlay(team,socket.id,payload.joinToken)||
+          (team.roster&&(payload.questionId!==game.currentQuestionState?.questionId||payload.deadline!==game.currentQuestionState?.buzzerDeadline))){
+        socket.emit("error",{code:"BUZZ_REJECTED",message:"Сигнал недоступен"});return;
+      }
+      const result = await handleBuzz(game, payload.teamId, team.joinToken, receivedAt);
       if (!result.ok) {
         socket.emit("error", { code: "BUZZ_REJECTED", message: result.error });
         return;
       }
       clearBuzzerTimer(game.id);
+      if(typeof ack==="function")ack(true);
       console.log(`[player] buzz accepted: team ${payload.teamId} in game ${game.id}`);
       broadcastGameState(game);
     }

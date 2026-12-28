@@ -1,3 +1,4 @@
+import {teamBadge,publicMembers,syncTeam,type Roster} from "./phone";
 import {prepareFinal,finalView} from "./final";
 import { enterSelection, roundView } from "./rounds";
 import { decide, part, startClock, type Decision } from "./special";
@@ -6,7 +7,7 @@ import { store } from "./store";
 import { randomBytes } from "crypto";
 import type { Game, GameSettings, PublicGameState, Team, Question } from "./types";
 import { persistenceService } from "./services/PersistenceService";
-import { validateStart, validSelection } from "./gameValidation";
+import { classicGrid, isClassic, validateStart, validSelection } from "./gameValidation";
 
 export const defaultSettings: GameSettings = {
   maxTeams: 3,
@@ -62,13 +63,13 @@ function verifyHost(game: Game, hostToken: string): { ok: false; error: string }
 
 type JoinResult = { ok: true; team: Team } | { ok: false; error: string };
 
-export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number): Promise<JoinResult> {
+export async function joinTeam(game: Game, teamName: string, socketId: string, size?: number, roster?:Roster): Promise<JoinResult> {
   if (game.status !== "LOBBY") return err("Игра уже началась");
   if (game.teams.length >= game.settings.maxTeams) return err("Игра заполнена");
   if (typeof teamName !== "string") return err("Введите название команды");
   if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 2147483647)) return err("Укажите число участников");
   const name = teamName.trim().normalize("NFC");
-  if (name.length > 24) return err("Название команды не должно превышать 24 символа");
+  if (Array.from(name).length > 25) return err("Название команды не должно превышать 25 символов");
   if (!name) return err("Введите название команды");
   if (game.teams.some((t) => t.name.normalize("NFC").toLowerCase() === name.toLowerCase())) {
     return err("Команда с таким названием уже есть");
@@ -81,6 +82,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string, s
     score: 0,
     connected: true,
     joinToken: generateToken(),
+    roster,
     socketId,
     size,
     joinedAt: now,
@@ -94,7 +96,7 @@ export async function joinTeam(game: Game, teamName: string, socketId: string, s
 export async function reconnectTeam(game: Game, teamId: string, joinToken: string, socketId: string): Promise<JoinResult> {
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
-  if (team.joinToken !== joinToken) return err("Неверный joinToken");
+  if (team.roster || team.joinToken !== joinToken) return err("Неверный joinToken");
   team.connected = true;
   team.socketId = socketId;
   game.updatedAt = Date.now();
@@ -103,6 +105,14 @@ export async function reconnectTeam(game: Game, teamId: string, joinToken: strin
 }
 
 export async function setTeamDisconnected(game: Game, socketId: string): Promise<boolean> {
+  for(const t of game.teams){
+    const player=t.roster?.members.find(m=>m.socketId===socketId);
+    if(!player)continue;
+    player.socketId=undefined;
+    syncTeam(t);
+    await persistenceService.saveGame(game);
+    return true;
+  }
   const team = game.teams.find((t) => t.socketId === socketId);
   if (!team) return false;
   team.connected = false;
@@ -128,7 +138,7 @@ export async function createGame(title: string, allThemes: Game["allThemes"], ow
     allThemes,
     selectedThemeIdsByRound: {},
     usedThemeIds: [],
-    settings: packId && allThemes.length === 20 ? {
+    settings: classicGrid(allThemes) ? {
       ...defaultSettings,
       roundPrices: {
         1: [100, 200, 300, 400, 500],
@@ -181,7 +191,7 @@ export async function startRound(game: Game, hostToken: string): Promise<Result>
   if (!validSelection(game, selected) || selected.length !== game.settings.themesPerRound) {
     return err(`Выберите ровно ${game.settings.themesPerRound} тем`);
   }
-  if (game.packId && game.allThemes.length === 20) {
+  if (isClassic(game)) {
     for (const theme of game.allThemes) {
       if (!selected.includes(theme.id)) continue;
       theme.questions.forEach((q,i) => { q.price = game.settings.roundPrices[game.currentRound][i]; });
@@ -540,10 +550,13 @@ export function getPublicGameState(game: Game): PublicGameState {
     title: game.title,
     status: game.status,
     currentRound: game.currentRound,
+    maxTeams:game.settings.maxTeams,
     roundsCount: game.settings.roundsCount,
     teams: game.teams.map((t) => ({
       id: t.id,
       name: t.name,
+      size: t.size,
+      badge: teamBadge(t),
       score: t.score,
       connected: t.connected,
     })),
@@ -591,6 +604,7 @@ function buildCurrentQuestion(game: Game) {
 
 export function getHostGameState(game: Game): PublicGameState {
   const state = getPublicGameState(game);
+  if(game.status==="LOBBY")state.lobbyMembers=Object.fromEntries(game.teams.map(t=>[t.id,publicMembers(t)]));
   state.recentAnswers = game.scoreEvents.filter(e => e.reason !== "MANUAL_ADJUSTMENT")
     .sort((a,b) => b.createdAt - a.createdAt).slice(0, 3).map(({teamId, delta}) => ({teamId, delta}));
   const q = state.currentQuestion;

@@ -47,7 +47,8 @@ export function Icon({ i }: { i: number }) {
     </svg>
   );
 }
-export function Avatar({ i }: { i: number }) {
+export function Avatar({ i, badge }: { i: number; badge?: Game["teams"][number]["badge"] }) {
+  if (badge) return <div aria-hidden="true" className="avatar" style={{ "--fg": badge.color, "--bg": badge.color + "18" } as CSSProperties}>{badge.avatar}</div>;
   const c = ["#8658ed", "#187afa", "#ed8012", "#0bb2a5"][i % 4];
   return (
     <div
@@ -161,7 +162,7 @@ function Scores({
               g.currentQuestion?.answeringTeamId === t.id;
             return (
               <div key={t.id} className="row team">
-                <Avatar i={i} />
+                <Avatar i={i} badge={t.badge} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className={"row " + (live ? "live" : "")}>
                     <b>{t.name}</b>
@@ -466,7 +467,7 @@ export function LiveGame({
                   {g.status === "PLAYER_ANSWERING" && (
                     <>
                       <div className="row">
-                        <Avatar i={answering} />
+                        <Avatar i={answering} badge={g.teams[answering]?.badge} />
                         <div>
                           <small>Отвечает команда</small>
                           <h2>{g.teams[answering]?.name}</h2>

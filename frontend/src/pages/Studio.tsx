@@ -1,3 +1,6 @@
+import { socket } from "../socket";
+import "./editorFont.css";
+import { examples } from "./packExamples";
 import { hostKeys } from "../hostKeys";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -24,46 +27,20 @@ const paths = {
   info: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 11v5m0-9v.1",
   save: "M5 3h12l4 4v17H3V3zM8 3v6h8V3M8 21v-7h8v7",
 };
-const data = [
-  [
-    "Звезда, ближайшая к Земле|Солнце",
-    "Красная планета Солнечной системы|Марс",
-    "Какая планета вращается вокруг своей оси дольше, чем вокруг Солнца?|Венера",
-    "Самый крупный спутник Юпитера|Ганимед",
-    "Какой спутник Сатурна имеет плотную атмосферу?|Титан",
-  ],
-  [
-    "Сколько струн у скрипки?|Четыре",
-    "Кто написал «Лебединое озеро»?|Пётр Чайковский",
-    "Как называется коллектив из пяти музыкантов?|Квинтет",
-    "Какой композитор написал «Лунную сонату»?|Людвиг ван Бетховен",
-    "Кто написал оперу «Кармен»?|Жорж Бизе",
-  ],
-  [
-    "Столица Италии|Рим",
-    "Самая высокая гора Земли над уровнем моря|Эверест",
-    "В какой стране находится Киото?|Япония",
-    "Столица Канады|Оттава",
-    "Какой пролив разделяет Азию и Северную Америку?|Берингов",
-  ],
-  [
-    "Формула воды|H₂O",
-    "Сколько костей обычно в скелете взрослого человека?|206",
-    "Каким символом обозначают золото?|Au",
-    "Как называется наука о грибах?|Микология",
-    "Какая частица переносит электромагнитное взаимодействие?|Фотон",
-  ],
-  [
-    "Кто снял «Титаник» 1997 года?|Джеймс Кэмерон",
-    "Как называется сценарий в рисунках?|Раскадровка",
-    "В каком городе вручают «Золотую пальмовую ветвь»?|Канны",
-    "Кто написал музыку к фильму «Интерстеллар»?|Ханс Циммер",
-    "Какая студия выпустила «Историю игрушек»?|Pixar",
-  ],
+const modes = {
+  NORMAL: "Обычный",
+  AUCTION: "Аукцион",
+  BAG: "Кот в мешке",
+  BANK: "Ва-банк",
+  BLITZ: "Блиц",
+};
+const levels = [
+  "Очень лёгкий",
+  "Лёгкий",
+  "Средний",
+  "Сложный",
+  "Самый сложный",
 ];
-const titles = ["Космос", "Музыка", "География", "Наука", "Кино"];
-const palette = ["#076bed", "#ac4cdc", "#119e69", "#ef822a", "#df4275"],
-  symbols = ["orb", "music", "map", "science", "film"];
 type Q = {
   id: string;
   themeId: string;
@@ -72,6 +49,11 @@ type Q = {
   price: number;
   status: "AVAILABLE";
   type: string;
+  aliases?: string;
+  text2?: string;
+  answer2?: string;
+  text3?: string;
+  answer3?: string;
   media?: QuestionMedia;
   mediaType?: QuestionMedia["type"];
   mediaUrl?: string;
@@ -104,25 +86,32 @@ function blank(themeId: string, price: number): Q {
 }
 function prepare(source: Theme[] = [], example = false) {
   const used = new Set(source.flatMap((g) => g.questions.map((q) => q.id)));
-  return Array.from({ length: Math.max(15, source.length) }, (_, i) => {
-    const existing = source[i];
-    const themeId = existing?.id ?? id();
-    const questions = [...(existing?.questions ?? [])];
-    while (questions.length < 5) {
-      const j = questions.length;
-      let price = (j + 1) * 100;
-      while (questions.some((q) => q.price === price)) price += 100;
-      const q = blank(themeId, price);
-      while (used.has(q.id)) q.id = id();
-      if (example && i * 5 + j < 22) [q.text, q.answer] = data[i][j].split("|");
-      questions.push(q);
-    }
-    return {
-      id: themeId,
-      title: existing?.title ?? (example ? (titles[i] ?? "") : ""),
-      questions,
-    };
-  });
+  return Array.from(
+    { length: source.length ? Math.max(15, source.length) : 20 },
+    (_, i) => {
+      const existing = source[i];
+      const themeId = existing?.id ?? id();
+      const questions = [...(existing?.questions ?? [])];
+      while (questions.length < 5) {
+        const j = questions.length;
+        let price = (j + 1) * 100;
+        while (questions.some((q) => q.price === price)) price += 100;
+        const q = blank(themeId, price);
+        while (used.has(q.id)) q.id = id();
+        if (example) {
+          const [, prompts, answers, lead] = examples[i];
+          q.text = lead + " — " + prompts.split("|")[j] + "?";
+          q.answer = answers.split("|")[j];
+        }
+        questions.push(q);
+      }
+      return {
+        id: themeId,
+        title: existing?.title ?? (example ? examples[i][0] : ""),
+        questions,
+      };
+    },
+  );
 }
 function icon(k: string) {
   return (
@@ -195,7 +184,7 @@ function Cover({ title }: { title: string }) {
       >
         {title.trim() || "Новая игра"}
       </h2>
-      <p>3 раунда · 75 вопросов</p>
+      <p>20 тем · 100 вопросов</p>
     </div>
   );
 }
@@ -263,8 +252,8 @@ export function CreateStudio({
                     {name}
                     <small>
                       {i
-                        ? "5 тем и 22 вопроса для редактирования"
-                        : "Пустые темы во всех трёх раундах"}
+                        ? "20 тем и 100 вопросов для редактирования"
+                        : "20 тем по 5 вопросов без привязки к раундам"}
                     </small>
                   </span>
                   <i className="radio push">{icon("ok")}</i>
@@ -391,6 +380,8 @@ function complete(g: Theme, q: Q) {
     g.title.trim() &&
     q.text.trim() &&
     q.answer.trim() &&
+    (q.type !== "BLITZ" ||
+      [q.text2, q.answer2, q.text3, q.answer3].every((x) => x?.trim())) &&
     Number.isInteger(q.price) &&
     q.price > 0 &&
     q.price <= 2147483647 &&
@@ -409,6 +400,8 @@ type EditorProps = {
   game: PublicGameState;
   connected: boolean;
   externalError: string | null;
+  failedQuestion?: string;
+  clearFailure: () => void;
   start: (revision: string) => void;
   remove: (id: string) => void;
   testTeam: () => void;
@@ -453,6 +446,8 @@ function Editor({
   game,
   connected,
   externalError,
+  failedQuestion,
+  clearFailure,
   start,
   remove,
   testTeam,
@@ -473,8 +468,54 @@ function Editor({
   const [error, setError] = useState("");
   const { title, allThemes: groups } = draft;
   const g = groups[index],
-    q = g.questions[j],
-    r = Math.floor(index / 5);
+    q = g.questions[j];
+  const [previewStatus, setPreviewStatus] = useState("");
+  const [overview, setOverview] = useState(false);
+  const [search, setSearch] = useState("");
+  const name = (i: number) => groups[i].title.trim() || "Тема " + (i + 1);
+  const query = search.trim().toLowerCase();
+  const matches = (item: Q) =>
+    [
+      item.text,
+      item.answer,
+      item.text2,
+      item.answer2,
+      item.text3,
+      item.answer3,
+      item.aliases,
+    ].some((value) => value?.toLowerCase().includes(query));
+  const visible = groups
+    .map((_, i) => i)
+    .filter(
+      (i) =>
+        name(i).toLowerCase().includes(query) ||
+        groups[i].questions.some(matches),
+    );
+  const searchBox = (
+    <input
+      type="search"
+      aria-label="Поиск по темам, вопросам и ответам"
+      placeholder="Тема, вопрос или ответ"
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+    />
+  );
+  const seen = new Map<string, [number, number]>();
+  const repeats: { first: [number, number]; second: [number, number] }[] = [];
+  groups.forEach((v, i) =>
+    v.questions.forEach((item, k) => {
+      const text = item.text
+        .trim()
+        .toLowerCase()
+        .replace(/ё/g, "е")
+        .replace(/\s+/g, " ")
+        .replace(/[?!.]+$/, "");
+      if (!text) return;
+      const first = seen.get(text);
+      if (first) repeats.push({ first, second: [i, k] });
+      else seen.set(text, [i, k]);
+    }),
+  );
   const total = groups.reduce((n, v) => n + count(v), 0),
     needed = groups.length * 5;
   const dirty = draft !== saved;
@@ -514,8 +555,10 @@ function Editor({
     document
       .querySelector(".studio .topic.on")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [index]);
+  }, [index, overview]);
   function go(i: number, k = 0) {
+    setOverview(false);
+    setSearch("");
     select(i);
     setJ(k);
     setError("");
@@ -629,371 +672,545 @@ function Editor({
                 {icon("pen")}
               </button>
             </div>
-            <div className="small">Редактор вопросов</div>
+            <div className="small">
+              <span className="editorCaption">Редактор вопросов</span>
+              <span className="compactStatus" role="status">
+                {busy ? "Обработка…" : dirty ? "Есть изменения" : "Сохранено"}
+              </span>
+            </div>
           </div>
-          <div className="row saved push" role="status">
-            {busy ? (
-              "Обработка…"
-            ) : dirty ? (
-              "Есть изменения"
-            ) : (
-              <>{icon("ok")}Черновик сохранён</>
-            )}
+          <div className="tabs views" role="group" aria-label="Вид редактора">
+            {["По темам", "Всё поле"].map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={overview === !!i}
+                className={overview === !!i ? "on" : ""}
+                onClick={() => {
+                  setSearch("");
+                  setOverview(!!i);
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <button className="blue" onClick={save} disabled={!connected || busy}>
-            Сохранить<span className="navtext">черновик</span>
-          </button>
+          <div className="row saveActions">
+            <div className="row saved push" role="status">
+              {busy ? (
+                "Обработка…"
+              ) : dirty ? (
+                "Есть изменения"
+              ) : (
+                <>{icon("ok")}Черновик сохранён</>
+              )}
+            </div>
+            <button
+              className="blue"
+              onClick={save}
+              disabled={!connected || busy}
+            >
+              Сохранить<span className="navtext">черновик</span>
+            </button>
+          </div>
         </div>
         {(error || externalError) && (
           <p className="alert" role="alert">
             {error || externalError}
-          </p>
-        )}
-        <div className="layout editor">
-          <aside className="card left">
-            <div className="tabs">
-              {Array.from({ length: Math.ceil(groups.length / 5) }, (_, i) => (
-                <button
-                  className={i === r ? "on" : ""}
-                  key={i}
-                  onClick={() => go(i * 5)}
-                >
-                  {initial.classic
-                    ? i * 5 + 1 + "–" + (i * 5 + 5)
-                    : i < 3
-                      ? "Раунд " + (i + 1)
-                      : "Резерв " + (i - 2)}
-                </button>
-              ))}
-            </div>
-            <h3>
-              {initial.classic
-                ? "Темы пакета"
-                : r < 3
-                  ? "Темы раунда"
-                  : "Запасные темы"}
-            </h3>
-            <div id="topics">
-              {groups.slice(r * 5, r * 5 + 5).map((v, i) => (
-                <button
-                  className={"topic " + (g === v ? "on" : "")}
-                  key={v.id}
-                  onClick={() => go(r * 5 + i)}
-                >
-                  <span
-                    className="ico"
-                    style={{ color: palette[i], background: palette[i] + "16" }}
-                  >
-                    {icon(symbols[i])}
-                  </span>
-                  <span className="cut">
-                    {v.title.trim() || "Тема " + (i + 1)}
-                  </span>
-                  <small className={"push " + (count(v) === 5 ? "done" : "")}>
-                    {count(v) === 5 && v.questions.length === 5
-                      ? icon("ok")
-                      : count(v) + " / 5"}
-                  </small>
-                </button>
-              ))}
-            </div>
-            <div className="counter">
-              <div className="row">
-                <b>
-                  {total} из {needed}
-                </b>
-                <small className="push">
-                  {Math.round((total / needed) * 100)}%
-                </small>
-              </div>
-              <div className="track">
-                {groups.map((v) => (
-                  <div key={v.id} className="empty">
-                    <div style={{ width: count(v) * 20 + "%" }} />
-                  </div>
-                ))}
-              </div>
-              <small>Готовых вопросов</small>
-            </div>
-          </aside>
-          <section className="card edit">
-            <div className="row">
-              <input
-                aria-label="Название темы"
-                className="themeName"
-                id="theme"
-                size={
-                  g.title ? Math.max(5, Math.min(25, g.title.length + 1)) : 14
-                }
-                value={g.title}
-                placeholder="Название темы"
-                onChange={(e) => {
-                  const title = e.target.value;
-                  editTheme((v) => ({ ...v, title }));
-                }}
-              />
+            {failedQuestion && (
               <button
-                aria-label="Переименовать тему"
-                className="pen"
-                onClick={() =>
-                  document.querySelector<HTMLInputElement>("#theme")?.select()
-                }
-              >
-                {icon("pen")}
-              </button>
-              <button
-                className="plain push"
-                aria-label="Предпросмотр"
+                className="plain"
                 onClick={() => {
-                  showAnswer(false);
-                  setPanel("preview");
+                  const i = groups.findIndex((v) =>
+                    v.questions.some((item) => item.id === failedQuestion),
+                  );
+                  if (i >= 0)
+                    go(
+                      i,
+                      groups[i].questions.findIndex(
+                        (item) => item.id === failedQuestion,
+                      ),
+                    );
+                  clearFailure();
                 }}
               >
-                {icon("tv")}
-                <span className="navtext">Предпросмотр</span>
-              </button>
-            </div>
-            <div className="prices">
-              {g.questions.map((v, k) => (
-                <button
-                  key={v.id}
-                  className={
-                    (q === v ? "on " : "") + (v.price > 9999 ? "long" : "")
-                  }
-                  onClick={() => go(index, k)}
-                >
-                  <i className={complete(g, v) ? "" : "missing"} />
-                  {initial.classic ? k + 1 : v.price}
-                </button>
-              ))}
-            </div>
-            {g.questions.length > 5 && (
-              <button
-                className="danger"
-                onClick={() => {
-                  if (confirm("Удалить выбранный лишний вопрос?")) {
-                    editTheme((v) => ({
-                      ...v,
-                      questions: v.questions.filter((x) => x.id !== q.id),
-                    }));
-                    setJ(0);
-                  }
-                }}
-              >
-                В теме больше 5 вопросов. Удалить выбранный
+                Открыть вопрос
               </button>
             )}
-            <div className="field">
-              <div className="row">
-                <label htmlFor="text">Вопрос</label>
-                {initial.classic ? (
+          </p>
+        )}
+        {repeats.length > 0 && (
+          <details className="duplicates">
+            <summary>Похожие вопросы · {repeats.length}</summary>
+            {repeats.map(({ first, second }) => (
+              <div key={second.join("-")}>
+                {[first, second].map(([i, k]) => (
+                  <button
+                    key={i + "-" + k}
+                    className="plain"
+                    onClick={() => go(i, k)}
+                  >
+                    {name(i)} · {k + 1}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </details>
+        )}
+        {overview ? (
+          <section className="card overview">
+            <div className="row">
+              <h3>
+                {total} из {needed}
+              </h3>
+              <button className="plain push" onClick={jump} disabled={ready}>
+                К незаполненному
+              </button>
+            </div>
+            {searchBox}
+            {!visible.length && <p>Ничего не найдено</p>}
+            <div
+              className={"fieldGrid" + (!initial.classic ? " legacyGrid" : "")}
+            >
+              {visible.map((i) => {
+                const v = groups[i];
+                return (
+                  <div className="fieldRow" key={v.id}>
+                    <small>{String(i + 1).padStart(2, "0")}</small>
+                    <button
+                      className="nameCell"
+                      title={name(i)}
+                      onClick={() =>
+                        go(
+                          i,
+                          Math.max(0, groups[i].questions.findIndex(matches)),
+                        )
+                      }
+                    >
+                      {name(i)}
+                    </button>
+                    {v.questions.map((item, k) => (
+                      <button
+                        key={item.id}
+                        title={
+                          name(i) +
+                          " · " +
+                          (initial.classic ? levels[k] : item.price + " очков")
+                        }
+                        data-match={!!query && matches(item)}
+                        className={complete(v, item) ? "filled" : ""}
+                        aria-label={
+                          name(i) +
+                          ", вопрос " +
+                          (k + 1) +
+                          (complete(v, item) ? ", готов" : ", не заполнен")
+                        }
+                        onClick={() => go(i, k)}
+                      >
+                        {initial.classic ? k + 1 : item.price}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="layout editor">
+              <aside className="card left">
+                <div className="row">
+                  <h3>Темы</h3>
                   <small className="push">
-                    По раундам · {q.price} / {2 * q.price} / {3 * q.price}
+                    {total} из {needed}
                   </small>
-                ) : (
+                </div>
+                <progress
+                  value={total}
+                  max={needed}
+                  aria-label="Готовые вопросы"
+                />
+                {searchBox}
+                <div id="topics">
+                  {!visible.length && <small>Темы не найдены</small>}
+                  {visible.map((i) => (
+                    <button
+                      className={"topic " + (index === i ? "on" : "")}
+                      aria-pressed={index === i}
+                      key={groups[i].id}
+                      title={name(i)}
+                      onClick={() =>
+                        go(
+                          i,
+                          Math.max(0, groups[i].questions.findIndex(matches)),
+                        )
+                      }
+                    >
+                      <small>{String(i + 1).padStart(2, "0")}</small>
+                      <span className="cut">{name(i)}</span>
+                      <small className={count(groups[i]) === 5 ? "done" : ""}>
+                        {count(groups[i])}/5
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </aside>
+              <section className="card edit">
+                <button
+                  className="plain mobileTopics"
+                  onClick={() => setOverview(true)}
+                >
+                  Все темы · {total} из {needed} ↓
+                </button>
+                <div className="row">
+                  <input
+                    aria-label="Название темы"
+                    className="themeName"
+                    id="theme"
+                    size={
+                      g.title
+                        ? Math.max(5, Math.min(25, g.title.length + 1))
+                        : 14
+                    }
+                    value={g.title}
+                    placeholder="Название темы"
+                    onChange={(e) => {
+                      const title = e.target.value;
+                      editTheme((v) => ({ ...v, title }));
+                    }}
+                  />
+                  <button
+                    aria-label="Переименовать тему"
+                    className="pen"
+                    onClick={() =>
+                      document
+                        .querySelector<HTMLInputElement>("#theme")
+                        ?.select()
+                    }
+                  >
+                    {icon("pen")}
+                  </button>
                   <button
                     className="plain push"
+                    aria-label="Предпросмотр"
                     onClick={() => {
-                      setValue(String(q.price));
-                      setPanel("price");
+                      setPreviewStatus("");
+                      showAnswer(false);
+                      setPanel("preview");
                     }}
                   >
-                    {q.price} очков {icon("pen")}
+                    {icon("tv")}
+                    <span className="navtext">Предпросмотр</span>
+                  </button>
+                </div>
+                <div className="prices">
+                  {g.questions.map((v, k) => (
+                    <button
+                      key={v.id}
+                      className={
+                        (q === v ? "on " : "") +
+                        (complete(g, v) ? "filled " : "") +
+                        (v.price > 9999 ? "long" : "")
+                      }
+                      aria-pressed={q === v}
+                      title={
+                        (initial.classic ? levels[k] : "Вопрос " + (k + 1)) +
+                        (complete(g, v) ? " · готов" : " · не заполнен")
+                      }
+                      onClick={() => go(index, k)}
+                    >
+                      {initial.classic ? k + 1 : v.price}
+                    </button>
+                  ))}
+                </div>
+                {initial.classic && (
+                  <div className="row level">
+                    <small>{levels[j]}</small>
+                    <small className="push">
+                      {q.price} / {2 * q.price} / {3 * q.price} очков
+                    </small>
+                  </div>
+                )}
+                {g.questions.length > 5 && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (confirm("Удалить выбранный лишний вопрос?")) {
+                        editTheme((v) => ({
+                          ...v,
+                          questions: v.questions.filter((x) => x.id !== q.id),
+                        }));
+                        setJ(0);
+                      }
+                    }}
+                  >
+                    В теме больше 5 вопросов. Удалить выбранный
+                  </button>
+                )}
+                <div className="field">
+                  <div className="row">
+                    <label htmlFor="text">Вопрос</label>
+                    <select
+                      className="mode push"
+                      aria-label="Тип вопроса"
+                      value={q.type}
+                      onChange={(e) => editQuestion({ type: e.target.value })}
+                    >
+                      {Object.entries(modes).map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    {!initial.classic && (
+                      <button
+                        className="plain push"
+                        onClick={() => {
+                          setValue(String(q.price));
+                          setPanel("price");
+                        }}
+                      >
+                        {q.price} очков {icon("pen")}
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    id="text"
+                    rows={2}
+                    placeholder="Введите вопрос"
+                    value={q.text}
+                    onChange={(e) => editQuestion({ text: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <div className="row">
+                    <label htmlFor="answer">Правильный ответ</label>
+                    <small className="row push">
+                      {icon("lock")}
+                      <span className="navtext">
+                        До показа виден только вам
+                      </span>
+                    </small>
+                  </div>
+                  <input
+                    id="answer"
+                    placeholder="Введите правильный ответ"
+                    value={q.answer}
+                    onChange={(e) => editQuestion({ answer: e.target.value })}
+                  />
+                </div>
+                {q.type === "BLITZ" &&
+                  ([2, 3] as const).map((n) => (
+                    <div className="field" key={n}>
+                      <label>
+                        Вопрос {n}
+                        <input
+                          maxLength={500}
+                          value={q[`text${n}`] ?? ""}
+                          onChange={(e) =>
+                            editQuestion({ [`text${n}`]: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Ответ {n}
+                        <input
+                          maxLength={240}
+                          value={q[`answer${n}`] ?? ""}
+                          onChange={(e) =>
+                            editQuestion({ [`answer${n}`]: e.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))}
+                <input
+                  hidden
+                  type="file"
+                  id="media"
+                  accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,video/mp4"
+                  onChange={(e) => {
+                    attach(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="row">
+                  <button
+                    className="attach"
+                    disabled={busy}
+                    onClick={() => document.getElementById("media")?.click()}
+                  >
+                    {media?.type === "image" ? (
+                      <img alt="" src={media.url} />
+                    ) : (
+                      <span className="ico">{icon("photo")}</span>
+                    )}
+                    <span>
+                      <b>{media ? "Заменить файл" : "Добавить медиа"}</b>
+                      <small>
+                        {media
+                          ? media.url.split("/").pop()
+                          : "Фото, аудио или видео"}
+                      </small>
+                    </span>
+                  </button>
+                  {media && (
+                    <button
+                      aria-label="Удалить файл"
+                      disabled={busy}
+                      style={{ marginBottom: 22 }}
+                      onClick={() =>
+                        editQuestion({
+                          media: undefined,
+                          mediaUrl: undefined,
+                          mediaType: undefined,
+                        })
+                      }
+                    >
+                      {icon("close")}
+                    </button>
+                  )}
+                </div>
+                <div className="row bottom">
+                  <button
+                    disabled={!index && !j}
+                    onClick={() =>
+                      j
+                        ? go(index, j - 1)
+                        : go(index - 1, groups[index - 1].questions.length - 1)
+                    }
+                  >
+                    {icon("left")} Назад
+                  </button>
+                  <button className="plain" disabled={ready} onClick={jump}>
+                    К незаполненному
+                  </button>
+                  <button
+                    className="blue push"
+                    onClick={() =>
+                      end
+                        ? document.getElementById("lobby")?.scrollIntoView()
+                        : last
+                          ? go(index + 1)
+                          : go(index, j + 1)
+                    }
+                  >
+                    {end ? "К запуску" : last ? "Следующая тема" : "Дальше"}{" "}
+                    {icon("right")}
+                  </button>
+                </div>
+              </section>
+            </div>
+            <details className="tools">
+              <summary>Управление вопросами и темами</summary>
+              <div className="row">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Очистить этот вопрос вместе с ответом и вложением?",
+                      )
+                    ) {
+                      editTheme((v) => ({
+                        ...v,
+                        questions: v.questions.map((x) =>
+                          x === q ? blank(v.id, x.price) : x,
+                        ),
+                      }));
+                    }
+                  }}
+                >
+                  Очистить вопрос
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !confirm(
+                        "Удалить содержимое темы вместе со всеми её вопросами?",
+                      )
+                    )
+                      return;
+                    if (!initial.classic && index >= 15) {
+                      setDraft({
+                        ...draft,
+                        allThemes: groups.filter((v) => v !== g),
+                      });
+                      go(index - 1);
+                    } else {
+                      editTheme((v) => ({
+                        ...v,
+                        title: "",
+                        questions: [100, 200, 300, 400, 500].map((n) =>
+                          blank(v.id, n),
+                        ),
+                      }));
+                      setJ(0);
+                    }
+                  }}
+                >
+                  {!initial.classic && index >= 15
+                    ? "Удалить запасную тему"
+                    : "Очистить тему"}
+                </button>
+                {!initial.classic && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      const themeId = id();
+                      setDraft({
+                        ...draft,
+                        allThemes: [
+                          ...groups,
+                          {
+                            id: themeId,
+                            title: "",
+                            questions: [100, 200, 300, 400, 500].map((n) =>
+                              blank(themeId, n),
+                            ),
+                          },
+                        ],
+                      });
+                      go(groups.length);
+                    }}
+                  >
+                    Добавить запасную тему
                   </button>
                 )}
               </div>
-              <textarea
-                id="text"
-                rows={2}
-                placeholder="Введите вопрос"
-                value={q.text}
-                onChange={(e) => editQuestion({ text: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <div className="row">
-                <label htmlFor="answer">Правильный ответ</label>
-                <small className="row push">
-                  {icon("lock")}
-                  <span className="navtext">До показа виден только вам</span>
-                </small>
-              </div>
-              <input
-                id="answer"
-                placeholder="Введите правильный ответ"
-                value={q.answer}
-                onChange={(e) => editQuestion({ answer: e.target.value })}
-              />
-            </div>
-            <input
-              hidden
-              type="file"
-              id="media"
-              accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,video/mp4"
-              onChange={(e) => {
-                attach(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <div className="row">
-              <button
-                className="attach"
-                disabled={busy}
-                onClick={() => document.getElementById("media")?.click()}
-              >
-                {media?.type === "image" ? (
-                  <img alt="" src={media.url} />
-                ) : (
-                  <span className="ico">{icon("photo")}</span>
-                )}
-                <span>
-                  <b>{media ? "Заменить файл" : "Добавить медиа"}</b>
-                  <small>
-                    {media
-                      ? media.url.split("/").pop()
-                      : "Фото, аудио или видео"}
-                  </small>
-                </span>
-              </button>
-              {media && (
-                <button
-                  aria-label="Удалить файл"
-                  disabled={busy}
-                  style={{ marginBottom: 22 }}
-                  onClick={() =>
-                    editQuestion({
-                      media: undefined,
-                      mediaUrl: undefined,
-                      mediaType: undefined,
-                    })
-                  }
-                >
-                  {icon("close")}
-                </button>
-              )}
-            </div>
-            <div className="row bottom">
-              <button
-                disabled={!index && !j}
-                onClick={() =>
-                  j
-                    ? go(index, j - 1)
-                    : go(index - 1, groups[index - 1].questions.length - 1)
-                }
-              >
-                {icon("left")} Назад
-              </button>
-              <button className="plain" disabled={ready} onClick={jump}>
-                К незаполненному
-              </button>
-              <button
-                className="blue push"
-                onClick={() =>
-                  end
-                    ? document.getElementById("lobby")?.scrollIntoView()
-                    : last
-                      ? go(index + 1)
-                      : go(index, j + 1)
-                }
-              >
-                {end
-                  ? "К запуску"
-                  : last
-                    ? "Следующая тема"
-                    : "Следующий вопрос"}{" "}
-                {icon("right")}
-              </button>
-            </div>
-          </section>
-        </div>
-        <details className="tools">
-          <summary>Управление вопросами и темами</summary>
-          <div className="row">
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (
-                  confirm("Очистить этот вопрос вместе с ответом и вложением?")
-                ) {
-                  editTheme((v) => ({
-                    ...v,
-                    questions: v.questions.map((x) =>
-                      x === q ? blank(v.id, x.price) : x,
-                    ),
-                  }));
-                }
-              }}
-            >
-              Очистить вопрос
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (
-                  !confirm(
-                    "Удалить содержимое темы вместе со всеми её вопросами?",
-                  )
-                )
-                  return;
-                if (!initial.classic && index >= 15) {
-                  setDraft({
-                    ...draft,
-                    allThemes: groups.filter((v) => v !== g),
-                  });
-                  go(index - 1);
-                } else {
-                  editTheme((v) => ({
-                    ...v,
-                    title: "",
-                    questions: [100, 200, 300, 400, 500].map((n) =>
-                      blank(v.id, n),
-                    ),
-                  }));
-                  setJ(0);
-                }
-              }}
-            >
-              {!initial.classic && index >= 15
-                ? "Удалить запасную тему"
-                : "Очистить тему"}
-            </button>
-            {!initial.classic && (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  const themeId = id();
-                  setDraft({
-                    ...draft,
-                    allThemes: [
-                      ...groups,
-                      {
-                        id: themeId,
-                        title: "",
-                        questions: [100, 200, 300, 400, 500].map((n) =>
-                          blank(themeId, n),
-                        ),
-                      },
-                    ],
-                  });
-                  go(groups.length);
-                }}
-              >
-                Добавить запасную тему
-              </button>
-            )}
-          </div>
-        </details>
+            </details>
+          </>
+        )}
+        {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && (
+          <p className="hint row">
+            {icon("info")}Для входа с телефонов откройте табло по сетевому
+            адресу компьютера. QR-код с localhost работает только на этом
+            устройстве.
+          </p>
+        )}
         <section id="lobby" className="card lobby">
-          <h3>Команды · {game.teams.length}/3</h3>
+          <h3>
+            Команды · {game.teams.length}/{game.maxTeams}
+          </h3>
+          <small>
+            Свободных мест · {Math.max(0, game.maxTeams - game.teams.length)}
+          </small>
+          <div className="teamList">
           {game.teams.map((v) => (
             <div key={v.id} className="team row">
               <span
                 className={v.connected ? "online" : ""}
                 title={v.connected ? "На связи" : "Нет связи"}
               >
-                ●
+                {v.badge ? <b style={{color:v.badge.color}}>{v.badge.avatar}</b> : "●"}
               </span>
-              {v.name}
+              <span className="phoneRoster">
+                <b>{v.name}</b>
+                <small>
+                  {v.size && <>{v.size} чел. · </>}
+                  {!v.connected ? "Нет связи" : game.lobbyMembers?.[v.id]?.[0]?.ready ? "Готовы" : "Ожидание"}
+                </small>
+              </span>
               <button
                 aria-label={"Удалить " + v.name}
                 onClick={() => remove(v.id)}
@@ -1002,11 +1219,12 @@ function Editor({
               </button>
             </div>
           ))}
-          {game.teams.length < 3 && (
+          {game.teams.length < game.maxTeams && (
             <button className="plain" onClick={testTeam}>
               + Тестовая команда
             </button>
           )}
+          </div>
           <small className="push">{blocked}</small>
           <button
             className="blue"
@@ -1049,6 +1267,29 @@ function Editor({
                   ))}
                 {answer && <h3>{q.answer || "Ответ не заполнен"}</h3>}
               </div>
+              <button
+                disabled={dirty || busy || !connected || !q.text.trim()}
+                onClick={() => {
+                  socket.timeout(5000).emit(
+                    "host:preview",
+                    {
+                      gameId: game.gameId,
+                      questionId: q.id,
+                      revision,
+                      hostToken: hostKeys.get(game.gameId),
+                    },
+                    (err: Error | null, msg: string) =>
+                      setPreviewStatus(err ? "Нет ответа от сервера" : msg),
+                  );
+                }}
+              >
+                Показать вопрос на табло · 20 с
+              </button>
+              <small role="status">
+                {dirty
+                  ? "Сохраните изменения для показа на табло"
+                  : previewStatus}
+              </small>
               {!answer && (
                 <button className="blue" onClick={() => showAnswer(true)}>
                   Показать ответ

@@ -12,6 +12,7 @@ export function App() {
       <Routes>
         <Route path="/roadmap" element={<Suspense fallback="Загрузка…"><Roadmap /></Suspense>} />
         <Route path="/display/:gameId" element={<DisplayPage />} />
+        <Route path="/player" element={<PlayerPage />} />
         <Route path="/player/:gameId" element={<PlayerPage />} />
         <Route path="/host/:gameId" element={<Cabinet host />} />
         <Route path="/host" element={<Cabinet host />} />

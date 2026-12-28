@@ -66,6 +66,7 @@ function serializeTeam(team: Team) {
     color: team.color ?? null,
     connected: team.connected,
     joinToken: team.joinToken,
+    rosterJson:team.roster ? JSON.stringify(team.roster) : null,
     socketId: team.socketId ?? null,
     joinedAt: BigInt(team.joinedAt),
   };
@@ -96,6 +97,7 @@ function deserializeTeam(row: PrismaTeamRow): Team {
     color: row.color ?? undefined,
     connected: row.connected,
     joinToken: row.joinToken,
+    roster:row.rosterJson ? JSON.parse(row.rosterJson) : undefined,
     socketId: row.socketId ?? undefined,
     joinedAt: Number(row.joinedAt),
   };

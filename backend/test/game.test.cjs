@@ -106,6 +106,67 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   const guest=await connect();
   assert.ok((await guest.timeout(timeout).emitWithAck("host:createGame",{})).error);
   const Cookie=await register("first@example.org");
+  await t.test("Один пульт на команду, проба кнопки и повторный вход",async()=>{
+    const h=await connect(Cookie), a=await connect(), b=await connect(), spectator=await connect();
+    const credentials=await h.timeout(timeout).emitWithAck("host:createGame",{title:"Телефоны",allThemes:themes()});
+    const {gameId}=credentials;
+    const enter=(s,details)=>s.timeout(timeout).emitWithAck("phone:enter",{gameId,...details});
+    const receive=s=>once(s,"phone:state",{signal:AbortSignal.timeout(timeout)}).then(([data])=>data);
+    const profile={teamName:"Ш".repeat(25),size:4,token:"a".repeat(48),color:"#076bef",avatar:"★"};
+    const owner=receive(a);
+    const first=await enter(a,profile);
+    const {teamId}=first;
+    assert.equal((await owner).code,undefined);
+    const screen=state(spectator);
+    spectator.emit("display:join",{gameId});
+    const snapshot=await screen;
+    assert.equal(snapshot.lobbyMembers,undefined);
+    assert.ok(!JSON.stringify(snapshot).includes(profile.token));
+    assert.equal(snapshot.teams[0].size,4);
+    assert.equal(snapshot.teams[0].name,profile.teamName);
+    const details={...profile,teamId,token:"b".repeat(48)};
+    assert.ok((await enter(b,details)).error);
+    assert.ok((await enter(b,{...profile,token:details.token})).error);
+    const action=(s,token,action,extra={})=>s.timeout(timeout).emitWithAck("phone:lobby",{gameId,teamId,token,action,...extra});
+    assert.ok(await action(a,profile.token,"test"));
+    assert.equal(await db.scoreEvent.count({where:{gameId}}),0);
+    const lobby=state(h);
+    assert.ok(await action(a,profile.token,"ready",{ready:true}));
+    const view=await lobby;
+    assert.equal(view.lobbyMembers[teamId][0].ready,true);
+    assert.ok(!JSON.stringify(view).includes(profile.token));
+    assert.equal(await action(a,profile.token,"captain",{target:first.id}),false);
+    const replacement=await connect();
+    const privateState=receive(replacement);
+    assert.equal((await enter(replacement,{token:profile.token})).id,first.id);
+    const restored=await privateState;
+    assert.equal(restored.members.length,1);
+    assert.ok(restored.captain);
+    assert.equal(await action(a,profile.token,"test"),false);
+    const act=async(event,data={})=>{
+      const update=state(h);
+      h.emit("host:"+event,{...credentials,...data});
+      return update;
+    };
+    await act("startGame");
+    await act("selectThemes",{themeIds:["t0","t1","t2","t3","t4"]});
+    await act("startRound");
+    const opened=await act("openQuestion",{themeId:"t0",questionId:"q0-0"});
+    const payload={gameId,teamId,questionId:"q0-0",deadline:opened.currentQuestion.deadline,joinToken:profile.token};
+    const reject=once(replacement,"error",{signal:AbortSignal.timeout(timeout)});
+    replacement.emit("player:buzz",{...payload,deadline:payload.deadline-1});
+    assert.equal((await reject)[0].code,"BUZZ_REJECTED");
+    const accepted=state(h);
+    const duplicate=once(replacement,"error",{signal:AbortSignal.timeout(timeout)});
+    replacement.emit("player:buzz",payload);
+    replacement.emit("player:buzz",payload);
+    assert.equal((await accepted).currentQuestion.answeringTeamId,teamId);
+    assert.equal((await duplicate)[0].code,"BUZZ_REJECTED");
+    const row=await db.game.findUniqueOrThrow({where:{id:gameId}});
+    assert.equal(JSON.parse(row.currentQuestionStateJson).attempts.length,1);
+    await request("/api/games/"+gameId,{method:"DELETE",headers:{Authorization:"Bearer "+credentials.hostToken}});
+    for(const s of [h,a,b,replacement,spectator])s.disconnect();
+  });
   let host = await connect(Cookie);
   const hostState = state(host);
   const credentials = await host.timeout(timeout).emitWithAck("host:createGame", {title:"Вечер пятницы"});
@@ -187,7 +248,7 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   display.emit("display:join", { gameId });
   assert.equal((await waiting).status, "LOBBY");
   const invalidTeam = await connect();
-  for (const teamName of ["", "  ", 42, "А".repeat(25)]) {
+  for (const teamName of ["", "  ", 42, "А".repeat(26)]) {
     const response = await invalidTeam.timeout(timeout).emitWithAck("player:join", { gameId, teamName, size:3 });
     assert.equal(response.ok, false);
     assert.ok(response.error);
@@ -340,6 +401,22 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   assert.equal(restored.status, 200);
   assert.equal((await restored.json()).revision, revision);
   assert.equal((await request("/api/games"))[0].status, "LOBBY");
+  const previewEvent=once(display,"display:preview",{signal:AbortSignal.timeout(timeout)});
+  const previewMessage=await host.timeout(timeout).emitWithAck("host:preview",{
+    ...credentials,revision,questionId:full[0].questions[0].id
+  });
+  assert.match(previewMessage,/20 секунд/);
+  const [preview]=await previewEvent;
+  assert.equal(preview.text,full[0].questions[0].text);
+  assert.equal(preview.answer,undefined);
+  assert.deepEqual(Object.keys(preview).filter(key=>!["gameId","title","text","image"].includes(key)),[]);
+  const broken=structuredClone(full);
+  broken[0].questions[0].media.url="/uploads/missing-test.png";
+  const missing=await save({revision,allThemes:broken});
+  assert.equal(missing.status,200);
+  const missingRev=(await missing.json()).revision;
+  await rejectedCommand("startGame",{revision:missingRev},"START_FAILED");
+  assert.equal((await save({revision:missingRev,allThemes:full})).status,200);
   let selection = await act("startGame", "THEME_SELECTION", { revision });
   await rejectedCommand("selectThemes", { themeIds: Array(5).fill("t0") }, "SELECT_FAILED");
   await rejectedCommand("selectThemes", { themeIds: null }, "SELECT_FAILED");
@@ -711,14 +788,16 @@ test("Черновики сохраняются, старт требует по�
   assert.ok(!validSelection(game, ["t1"]));
 });
 
-test("Имена команд ограничены 24 символами, эквивалентные имена совпадают", async (t) => {
+test("Имена команд ограничены 25 символами, эквивалентные имена совпадают", async (t) => {
   t.mock.method(persistenceService, "saveGame", async () => {});
   const game = { id: "game", status: "LOBBY", settings: defaultSettings, teams: [] };
   assert.ok((await joinTeam(game, "  Ёж  ", "a")).ok);
   assert.equal((await joinTeam(game, "Е\u0308Ж", "b")).ok, false);
-  assert.equal((await joinTeam(game, "я".repeat(25), "c")).ok, false);
-  assert.ok((await joinTeam(game, "я".repeat(24), "d")).ok);
-  assert.equal(game.teams.length, 2);
+  assert.equal((await joinTeam(game, "я".repeat(26), "c")).ok, false);
+  assert.ok((await joinTeam(game, "я".repeat(25), "d")).ok);
+  assert.ok((await joinTeam(game, "Третья", "e")).ok);
+  assert.equal((await joinTeam(game, "Четвёртая", "f")).ok,false);
+  assert.equal(game.teams.length,3);
 });
 
 test("Учитывается время получения сигнала сервером, интервал не включает дедлайн", async (t) => {
@@ -885,10 +964,10 @@ test("Тайм-аут списывает ставку один раз, проп�
   assert.equal(skip.teams[0].score,500);
 });
 
-test("Классика · любые пять тем из 20, цены определяются раундом, пять тем остаются", async t=>{
+for(const packId of [undefined,"pack"])test("Классика · "+(packId?"из библиотеки":"с нуля")+" · любые пять тем из 20, цены определяются раундом, пять тем остаются", async t=>{
   t.mock.method(require("../dist/store").store, "createGame", async()=>{});
   t.mock.method(persistenceService, "saveGame", async()=>{});
-  const g=await engine.createGame("Тест",themes(),"owner","pack");
+  const g=await engine.createGame("Тест",themes(),"owner",packId);
   const key=g.hostToken;
   g.teams=[{id:"a",score:0,joinToken:"a"}];
   assert.ok((await engine.startGame(g,key)).ok);
@@ -996,4 +1075,14 @@ test("Финал после перезапуска закрывает проср
  assert.equal(finalView(game).solution,undefined);
  assert.ok(command("key")&&command("show"));
  assert.equal(finalView(game).shown.answer,undefined);
+});
+
+test("Редактор сохраняет старые поля и отличает их от классической сетки",()=>{
+  const {classicGrid,isClassic}=require("../dist/gameValidation");
+  const field=themes();
+  assert.ok(classicGrid(field));
+  assert.ok(!classicGrid(field.slice(0,15)));
+  assert.ok(!isClassic({allThemes:field,settings:defaultSettings}));
+  field[19].questions[4].price=600;
+  assert.ok(!classicGrid(field));
 });

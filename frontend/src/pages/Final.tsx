@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import type { PublicGameState } from "../types";
 import { useCountdown } from "../hooks/useCountdown";
 import { socket } from "../socket";
@@ -9,20 +9,35 @@ type Props = {
   host?: (action: string, id?: string) => void;
   phone?: string;
   stake?: number;
+  captain?: boolean;
+  token?: string;
+  offset?: number;
   offline?: boolean;
   error?: string | null;
 };
 const fmt = (n: number) => n.toLocaleString("ru-RU");
 
-export function Final({ g, host, phone, offline, error, stake }: Props) {
+export function Final({
+  g,
+  host,
+  phone,
+  offline,
+  error,
+  stake,
+  captain = true,
+  token,
+  offset,
+}: Props) {
   const f = g.final!;
   const { phase, teams, shown, themes } = f;
   const team = (id: string) => g.teams.find((t) => t.id === id)!;
   const mine = teams.find((t) => t.id === phone);
+  const pending = useRef(false);
+  const [sending, setSending] = useState(false);
   const [value, setValue] = useState("");
 
   const [winner, setWinner] = useState("");
-  const seconds = useCountdown(f.deadline);
+  const seconds = useCountdown(f.deadline, offset);
   const betting = phase === "stake";
   const writing = phase === "writing";
   const current = teams.findIndex((t) => t.id === shown?.id);
@@ -47,6 +62,9 @@ export function Final({ g, host, phone, offline, error, stake }: Props) {
         </strong>
       )}
       {phone && offline && <span role="alert">Нет связи</span>}
+      {phone && mine && !captain && (betting || writing) && (
+        <small>Ставку и ответ отправляет капитан</small>
+      )}
       {phone && !mine && <small>Вы наблюдаете за финалом</small>}
       {phase === "ready" && (
         <>
@@ -106,7 +124,7 @@ export function Final({ g, host, phone, offline, error, stake }: Props) {
         (betting || writing || phase === "closed") && (
           <b>Ваша ставка · {fmt(stake)}</b>
         )}
-      {(betting || writing) && (!phone || !mine) && (
+      {(betting || writing) && (!phone || !mine || !captain) && (
         <>
           <strong>
             {betting ? "Скрытые ставки" : "Ответы"} ·{" "}
@@ -131,6 +149,7 @@ export function Final({ g, host, phone, offline, error, stake }: Props) {
         </>
       )}
       {phone &&
+        captain &&
         mine &&
         (betting || writing) &&
         ((betting ? mine.staked : mine.answered) ? (
@@ -139,18 +158,27 @@ export function Final({ g, host, phone, offline, error, stake }: Props) {
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
-              if (offline || !socket.connected) return;
+              if (offline || !socket.connected || pending.current) return;
+              pending.current = true;
+              setSending(true);
               const submitted = betting ? Number(value) : value.trim();
-              socket.emit("player:final", {
-                gameId: g.gameId,
-                teamId: phone,
-                joinToken: localStorage.getItem("joinToken_" + g.gameId),
-                action: betting ? "stake" : "answer",
-                value: submitted,
-              });
-              if (betting) {
-                setValue("");
-              }
+              socket.volatile.timeout(6000).emit(
+                "player:final",
+                {
+                  gameId: g.gameId,
+                  teamId: phone,
+                  joinToken:
+                    token || localStorage.getItem("joinToken_" + g.gameId),
+                  action: betting ? "stake" : "answer",
+                  value: submitted,
+                },
+                (err: Error | null, ok: boolean) => {
+                  pending.current = false;
+                  setSending(false);
+                  if (!err && ok) setValue("");
+                  if (err && socket.connected) socket.disconnect().connect();
+                },
+              );
             }}
           >
             {betting ? (
@@ -184,7 +212,9 @@ export function Final({ g, host, phone, offline, error, stake }: Props) {
             )}
             <button
               className="primary"
-              disabled={offline || !value.trim() || (writing && !seconds)}
+              disabled={
+                sending || offline || !value.trim() || (writing && !seconds)
+              }
             >
               {betting ? "Подтвердить ставку" : "Отправить ответ"}
             </button>

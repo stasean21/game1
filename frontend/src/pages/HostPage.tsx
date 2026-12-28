@@ -26,6 +26,7 @@ export function HostPage() {
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
   const [connected, setConnected] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [failedQuestion,setFailedQuestion]=useState<string>();
   const [error, setError] = useState<string | null>(null);
 
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
@@ -68,7 +69,10 @@ export function HostPage() {
       setConnected(true);
       setGameState(s);
     });
-    socket.on("error", (e: { message: string }) => setError(e.message));
+    socket.on("error", (e: { message: string; questionId?:string }) => {
+      setFailedQuestion(e.questionId);
+      setError(e.message);
+    });
 
     if (socket.connected) joinRoom();
     else socket.connect();
@@ -483,6 +487,8 @@ export function HostPage() {
       game={gameState}
       connected={connected}
       externalError={error}
+      failedQuestion={failedQuestion}
+      clearFailure={()=>{setFailedQuestion(undefined);setError(null)}}
       start={handleStartGame}
       testTeam={handleAddTestTeam}
       remove={handleRemoveTeam}

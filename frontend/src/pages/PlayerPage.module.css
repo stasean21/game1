@@ -170,3 +170,22 @@
   color: #0766db;
   text-align: center;
 }
+.page {font-family:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.join {width:min(88%,390px);gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.join h1 {font-weight:700;letter-spacing:-.03em}
+.join small {display:block;color:#626d80;font-size:15px;line-height:1.35}
+.join label {font-weight:600}
+.join input,.join select {color:#151925;background:#f0f3f8;width:100%;margin-top:8px;min-width:0;font-family:inherit;font-weight:400;border:none;border-radius:14px;padding:14px;font-size:17px}
+.join input.code {font-size:30px;text-align:center;letter-spacing:.2em}
+.split,.picks {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.join button.light {color:#0065dd;background:#edf4ff}
+.join button.link,.blue {color:#066ada;text-align:left;background:none;padding:0;width:auto}
+.join .picks button {width:44px;height:44px;border-radius:50%;font:600 21px/1 system-ui;display:grid;place-items:center;padding:0;background:#f0f4fa;color:white;flex:none}
+.join .picks button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}
+.join .teamTitle {font-size:clamp(23px,7vw,32px);line-height:1.12;text-wrap:balance}
+.count {margin-top:8px;display:grid;grid-template-columns:48px minmax(0,1fr) 48px;background:#f0f3f8;border-radius:14px}
+.join .count button {background:transparent;color:#076bef;font-size:23px;padding:0}
+.join .count input {margin:0;text-align:center;padding:14px 0;appearance:textfield}
+.count input::-webkit-inner-spin-button {appearance:none}
+.join .split input {width:22px;height:22px;margin:0;accent-color:#076bef}
+.connection[data-link=weak]::before {background:#ed9200}

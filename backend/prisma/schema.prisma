@@ -86,6 +86,7 @@ model Game {
 //   Используется при: player:buzz, player:join (reconnect).
 
 model Team {
+  rosterJson String?
   size      Int?
   id        String  @id
   gameId    String
