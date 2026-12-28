@@ -1,3 +1,4 @@
+import {Final} from "./Final";
 import { ScreenControls } from "./ScreenMedia";
 import { Special, Note, type Send } from "./Special";
 import { useRef, type CSSProperties } from "react";
@@ -81,6 +82,30 @@ export function outcome(g: Game) {
         : "Время вышло";
   }
 }
+export function Turn({g}:{g:Game}) {
+  const who=g.teams.find(t=>t.id===g.turnTeamId);
+  const next=g.teams.find(t=>t.id===g.nextTeamId);
+  const selecting=g.status==="THEME_SELECTION";
+  if(!selecting && !who)return null;
+  return <div className="turnInfo" aria-live="polite">
+    <strong>{who ? <>{selecting?"Тему":"Вопрос"} выбирает <b>«{who.name}»</b></> : "Темы выбраны"}</strong>
+    {selecting && <small>{g.currentRoundThemes.length} из 5 тем{next && " · Далее «"+next.name+"»"}</small>}
+  </div>;
+}
+
+export function Standings({g}:{g:Game}){
+  return <table className="roundTable">
+    <caption>Раунд {g.currentRound} завершён</caption>
+    <thead><tr><th>Место</th><th>Команда</th><th>За раунд</th><th>Всего</th></tr></thead>
+    <tbody>{g.standings?.map(({teamId,rank,delta})=>{
+      const team=g.teams.find(t=>t.id===teamId);
+      return team && <tr key={team.id}><td>{rank}</td><th scope="row">{team.name}</th>
+      <td className={delta<0?"loss":delta>0?"gain":""}>{delta>0?"+":""}{fmt(delta)}</td>
+      <td>{fmt(team.score)}</td></tr>
+    })}</tbody>
+  </table>
+}
+
 export function Board({ g, open }: { g: Game; open?: (id: string) => void }) {
   return (
     <>
@@ -119,12 +144,12 @@ function Scores({
     <aside>
       <div className="row">
         <h3>Команды</h3>
-        <button
+        {!g.final && <button
           className="plain push"
           onClick={() => dialog.current?.showModal()}
         >
           Изменить счёт
-        </button>
+        </button>}
       </div>
       <div className="teams">
         {[...g.teams]
@@ -212,6 +237,7 @@ type Props = {
   start: () => void;
   next: () => void;
   again: () => void;
+  onFinal:(action:string,id?:string)=>void;
   controlMedia: (action:"play"|"pause") => void;
   children: React.ReactNode;
 };
@@ -232,6 +258,7 @@ export function LiveGame({
   start,
   next,
   again,
+  onFinal,
   controlMedia,
   children,
 }: Props) {
@@ -245,7 +272,7 @@ export function LiveGame({
   const last = done + 1 === cells.length;
   const final = g.status === "GAME_OVER";
   const leaders = g.teams.filter(
-    (t) => t.score === Math.max(...g.teams.map((t) => t.score)),
+    (t) => g.final?.winner?t.id===g.final.winner:t.score === Math.max(...g.teams.map((t) => t.score)),
   );
   const paused = Math.max(
     0,
@@ -282,9 +309,9 @@ export function LiveGame({
       <main>
         <div className="top row">
           <h1>
-            Раунд {g.currentRound} <span>из {g.roundsCount}</span>
+            {g.final?"Финал":<>Раунд {g.currentRound} <span>из {g.roundsCount}</span></>}
           </h1>
-          {g.status !== "THEME_SELECTION" && (
+          {!g.final && g.status !== "THEME_SELECTION" && (
             <div className="push row small">
               {q ? "Вопрос " + (done + 1) : "Сыграно " + done} из {cells.length}
               <div className="meter">
@@ -307,13 +334,13 @@ export function LiveGame({
           <article className={q ? "" : "board"}>
             {g.status === "THEME_SELECTION" && (
               <>
-                <h3>Выберите темы · {selected.length} из 5</h3>
+                <Turn g={g}/>
                 <div className="topics">
                   {g.availableThemes.map((t) => (
                     <button
                       aria-pressed={selected.includes(t.id)}
                       disabled={
-                        !selected.includes(t.id) && selected.length === 5
+                        !connected || selected.includes(t.id) || selected.length === 5
                       }
                       key={t.id}
                       onClick={() => toggle(t.id)}
@@ -322,34 +349,33 @@ export function LiveGame({
                     </button>
                   ))}
                 </div>
-                <button
-                  className="blue next"
-                  disabled={selected.length !== 5}
-                  onClick={start}
-                >
-                  Начать раунд →
-                </button>
+                <div className="themeActions">
+                  <button disabled={!connected || !selected.length} onClick={()=>toggle(selected[selected.length-1])}>Отменить выбор</button>
+                  <button className="blue" disabled={!connected || selected.length!==5} onClick={start}>Начать раунд →</button>
+                </div>
               </>
             )}
             {g.status === "ROUND_BOARD" && (
               <>
-                <h3>Выберите вопрос</h3>
+                {g.turnTeamId?<Turn g={g}/>:<h3>Выберите вопрос</h3>}
                 <Board g={g} open={open} />
               </>
             )}
-            {(final || g.status === "ROUND_BREAK") && (
+            {g.status==="FINAL"&&<Final g={g} host={onFinal} offline={!connected}/>}
+            {g.status === "ROUND_BREAK" && <>
+              <h3>Перерыв</h3>
+              <Standings g={g}/>
+              <button className="blue next" disabled={!connected} onClick={next}>Перейти к выбору тем →</button>
+            </>}
+            {final && (
               <>
-                <h3>{final ? "Игра завершена" : "Раунд завершён"}</h3>
+                <h3>Игра завершена</h3>
                 <h1>
-                  {leaders.length > 1
-                    ? "Ничья"
-                    : final
-                      ? "Победитель"
-                      : "Лидер"}{" "}
+                  {leaders.length > 1 ? "Ничья" : "Победитель"}{" "}
                   · {leaders.map((t) => t.name).join(", ")}
                 </h1>
-                <button className="blue next" onClick={final ? again : next}>
-                  {final ? "Новая игра" : "Выбрать темы следующего раунда →"}
+                <button className="blue next" onClick={again}>
+                  Новая игра
                 </button>
               </>
             )}
@@ -480,7 +506,7 @@ export function LiveGame({
                             ? "Следующий вопрос блица"
                             : last
                               ? g.currentRound === g.roundsCount
-                                ? "Завершить игру"
+                                ? g.availableThemes.length===5&&g.teams.some(t=>t.score>0)?"Перейти к финалу":"Завершить игру"
                                 : "Завершить раунд"
                               : "Выбрать вопрос"}{" "}
                           →

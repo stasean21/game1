@@ -224,7 +224,12 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     const result = await wait;
     const privateState = await hostUpdate;
     checkPublic(result);
-    checkPublic(await playerUpdate);
+    const phone = await playerUpdate;
+    checkPublic(phone);
+    for(const snapshot of [privateState,phone]){
+      assert.equal(snapshot.turnTeamId,result.turnTeamId);
+      assert.deepEqual(snapshot.standings,result.standings);
+    }
     if (rejection) assert.equal((await rejection)[0].code, "MARK_FAILED");
     assert.equal(result.status, expected, event);
     assert.equal(privateState.status, expected);
@@ -267,6 +272,8 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
     for (const snapshot of [restored, publicState]) {
       assert.equal(snapshot.status, expire ? "ANSWER_RESULT" : before.status);
       assert.equal(snapshot.currentRound, before.currentRound);
+      assert.equal(snapshot.turnTeamId,before.turnTeamId);
+      assert.deepEqual(snapshot.standings,before.standings);
       assert.deepEqual(scores(snapshot), scores(before));
       assert.ok(snapshot.teams.every((team) => !team.connected));
       if (expire) {
@@ -340,9 +347,27 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
   for (let round = 1; round <= 3; round++) {
     assert.equal(selection.availableThemes.length, 20 - 5 * (round - 1));
     const selected = allThemes.slice((round - 1) * 5, round * 5);
-    await act("selectThemes", "THEME_SELECTION", { themeIds: selected.map((t) => t.id) });
+    const previous=[];
+    const starter=selection.turnTeamId;
+    assert.ok(players.some(p=>p.teamId===starter));
+    for (const {id} of selected) {
+      const command={round,themeId:id,previous:[...previous],undo:false};
+      let picked=await act("pickTheme","THEME_SELECTION",command);
+      if(!previous.length){
+        assert.notEqual(picked.turnTeamId,starter);
+        await rejectedCommand("pickTheme",command,"SELECT_FAILED");
+        if(round===1)await restart(picked);
+        const undone=await act("pickTheme","THEME_SELECTION",{...command,previous:[id],undo:true});
+        assert.equal(undone.turnTeamId,starter);
+        picked=await act("pickTheme","THEME_SELECTION",command);
+      }
+      previous.push(id);
+      assert.deepEqual(picked.currentRoundThemes.map(t=>t.id),previous);
+      if(previous.length===5)assert.equal(picked.turnTeamId,undefined);
+    }
     const board = await act("startRound", "ROUND_BOARD");
     assert.equal(board.currentRound, round);
+    assert.equal(board.turnTeamId,undefined);
     assert.equal(board.currentRoundThemes.length, 5);
     const questions = selected.flatMap((t) => t.questions);
     for (const [index, q] of questions.entries()) {
@@ -485,6 +510,11 @@ test("Три раунда через HTTP и Socket.IO на отдельной S
       }
       const continued = await act("finishQuestion", next, ref);
       assert.equal(continued.currentQuestion, undefined);
+      if (round===1 && index<2)assert.equal(continued.turnTeamId,players[1].teamId);
+      if (next==="ROUND_BREAK") {
+        assert.equal(continued.standings.length,2);
+        if(round===1)await restart(continued);
+      }
     }
     if (round < 3) selection = await act("nextRound", "THEME_SELECTION");
   }
@@ -884,4 +914,86 @@ test("Классика · любые пять тем из 20, цены опре�
   assert.equal(g.teams[0].score,45000);
   assert.equal(engine.getPublicGameState(g).availableThemes.length,5);
   assert.equal(g.history.length,75);
+});
+
+test("Итоги учитывают ручные изменения и ничью, выбор вопроса сбрасывается между раундами",()=>{
+  const {roundView,enterSelection}=require("../dist/rounds");
+  const g={status:"ROUND_BREAK",currentRound:2,settings:defaultSettings,selectedThemeIdsByRound:{},
+    teams:[{id:"a",score:400,joinedAt:1},{id:"b",score:100,joinedAt:3},{id:"c",score:100,joinedAt:2}],
+    scoreEvents:[{teamId:"b",round:1,delta:200},{teamId:"b",round:2,delta:-100,reason:"MANUAL_ADJUSTMENT"}],
+    history:[{round:2,outcome:"correct",attempts:[{result:"CORRECT",teamId:"a"}]},{round:2,outcome:"skip",attempts:[]}]};
+  assert.deepEqual(roundView(g).standings,[{teamId:"a",rank:1,delta:0},{teamId:"c",rank:2,delta:0},{teamId:"b",rank:2,delta:-100}]);
+  g.status="ROUND_BOARD";
+  assert.equal(roundView(g).turnTeamId,"a");
+  g.currentRound=3;
+  enterSelection(g);
+  assert.equal(roundView(g).turnTeamId,"c");
+  g.status="ROUND_BOARD";
+  assert.equal(roundView(g).turnTeamId,undefined);
+});
+
+const {prepareFinal,hostFinal,submitFinal,finalView}=require("../dist/final");
+function finalFixture(){
+ const game={id:"test",usedThemeIds:[],scoreEvents:[],teams:[2400,0,-1,1000].map((score,i)=>({id:String(i),score,joinedAt:i})),
+ allThemes:Array.from({length:5},(_,i)=>({id:String(i),title:"Тема "+i,questions:Array.from({length:5},(_,j)=>({id:i+"-"+j,text:"Вопрос "+j,answer:"Эталон"}))}))};
+ prepareFinal(game);
+ const command=(action,id,version=game.final.version)=>hostFinal(game,{action,id,version});
+ assert.deepEqual(finalView(game).teams.map(t=>t.id),["3","0"]);
+ assert.ok(command("start"));
+ for(let i=0;i<4;i++){
+   assert.equal(finalView(game).turn,i%2?"0":"3");
+   assert.ok(command("ban",String(i)));
+   assert.equal(command("ban",String(i+1),game.final.version-1),false);
+ }
+ assert.equal(finalView(game).question,undefined);
+ assert.ok(!command("open"));
+ for(const amount of [0,-5,1001,1.5,"100",null])assert.ok(!submitFinal(game,"3","stake",amount));
+ assert.ok(!submitFinal(game,"1","stake",1));
+ assert.ok(submitFinal(game,"3","stake",1000));
+ assert.ok(!submitFinal(game,"3","stake",500));
+ assert.ok(submitFinal(game,"0","stake",1234));
+ assert.ok(command("open"));
+ const view=finalView(game);
+ assert.equal(view.question,"Вопрос 4");
+ assert.equal(view.solution,undefined);
+ assert.ok(view.deadline-Date.now()>59000);
+ return {game,command};
+}
+
+test("Финал скрывает ставки и ответы, фиксирует очередь и меняет счёт один раз",()=>{
+ const {game,command}=finalFixture();
+ for(const id of ["0","3"])assert.ok(submitFinal(game,id,"answer","Секрет "+id,Date.now()));
+ assert.equal(finalView(game).phase,"closed");
+ assert.ok(!JSON.stringify(finalView(game)).includes("Секрет"));
+ assert.ok(!command("show"));
+ assert.ok(command("key"));
+ assert.equal(finalView(game).solution,"Эталон");
+ assert.ok(command("show"));
+ assert.deepEqual(finalView(game).shown,{id:"3",stake:1000,answer:"Секрет 3",correct:undefined});
+ assert.ok(!JSON.stringify(finalView(game)).includes("1234"));
+ assert.ok(!command("wrong","0"));
+ assert.ok(command("wrong","3"));
+ assert.ok(!command("wrong","3"));
+ assert.equal(game.teams[3].score,0);
+ assert.ok(command("show"));
+ assert.ok(command("correct","0"));
+ assert.equal(game.teams[0].score,3634);
+ assert.equal(game.scoreEvents.length,2);
+ assert.ok(!command("winner","1"));
+ assert.ok(command("winner","0"));
+ assert.equal(game.status,"GAME_OVER");
+ assert.equal(finalView(game).winner,"0");
+});
+
+test("Финал после перезапуска закрывает просроченный приём без раскрытия ответа",async()=>{
+ const {game,command}=finalFixture();
+ assert.ok(!submitFinal(game,"3","answer","Поздно",game.final.deadline));
+ game.final.deadline=Date.now()-1;
+ const {GameRecoveryService}=require("../dist/services/GameRecoveryService");
+ const service=new GameRecoveryService({getAllGames:async()=>[game]},{saveGame:async()=>{}},assert.fail,assert.fail);
+ await service.recoverGames();
+ assert.equal(finalView(game).phase,"closed");
+ assert.equal(finalView(game).solution,undefined);
+ assert.ok(command("key")&&command("show"));
+ assert.equal(finalView(game).shown.answer,undefined);
 });

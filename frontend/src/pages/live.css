@@ -922,3 +922,22 @@ body:has(.live-host, .audience) {
   font: 600 clamp(16px,1.6vw,32px) system-ui;
   cursor: pointer;
 }
+.live-host, .audience {
+  .turnInfo { display: grid; gap: .35em; overflow-wrap: anywhere; font-size: 1.35em; line-height: 1.16; }
+  .turnInfo b, .roundTable .gain {color: #0566d8}
+  .turnInfo small, .roundTable thead {font-size: .75em; color: #606d80; font-weight: 500}
+  .roundTable {width:100%;border-collapse: collapse;font-size:1.18em;font-variant-numeric:tabular-nums}
+  .roundTable caption {font-size:1.45em;font-weight:700;letter-spacing:-.03em;margin-bottom:.6em}
+  .roundTable td,.roundTable th {text-align:right;padding:.85em .3em;border-bottom:1px solid #e4e9f2;white-space:nowrap}
+  .roundTable :is(td,th):first-child {width:9%;text-align:center}
+  .roundTable th:nth-child(2) {white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .roundTable td:last-child {font-weight:700}
+  .roundTable .loss {color:#c43038}
+}
+.live-host {
+  .themeActions {display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
+  .themeActions button {flex:1}
+  .topics button:disabled[aria-pressed=true] {opacity:1}
+  @media(max-width:600px){.roundTable {font-size:clamp(13px,3.8vw,16px)}}
+}
+.audience .roundTable {max-width:65vw}

@@ -1,3 +1,4 @@
+import {closeWriting} from "../final";
 import type { Game } from "../types";
 import type { GamePersistence } from "./PersistenceService";
 
@@ -63,6 +64,10 @@ export class GameRecoveryService {
     for (const team of game.teams) {
       team.connected = false;
       team.socketId = undefined;
+    }
+    if(game.status==="FINAL" && game.final?.phase==="writing" && game.final.deadline){
+      if(game.final.deadline<=Date.now())closeWriting(game);
+      else this.startBuzzerTimer(game.id,game.final.deadline);
     }
     await this.persistenceService.saveGame(game);
 

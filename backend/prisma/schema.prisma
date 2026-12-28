@@ -19,7 +19,7 @@ generator client {
 // GameStatus хранится как String — SQLite не поддерживает enum.
 // Допустимые значения: LOBBY | THEME_SELECTION | ROUND_BOARD | QUESTION_OPENED
 //                     | BUZZER_OPEN | PLAYER_ANSWERING | ANSWER_RESULT
-//                     | QUESTION_CLOSED | ROUND_BREAK | GAME_OVER
+//                     | ANSWER_REVEALED | ROUND_BREAK | FINAL | GAME_OVER
 //
 // JSON-блобы (временно, до нормализации схемы):
 //   allThemesJson              ← Game.allThemes: Theme[]
@@ -29,6 +29,8 @@ generator client {
 //   roundPricesJson            ← Game.settings.roundPrices: Record<number, number[]>
 
 model Game {
+  roundStarterId String?
+  finalJson String?
   packId       String?
   pack         QuestionPack? @relation(fields: [packId], references: [id], onDelete: SetNull)
   ownerId      String?

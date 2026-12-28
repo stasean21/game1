@@ -1,3 +1,4 @@
+import {Final} from "./Final";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { socket } from "../socket";
@@ -80,6 +81,10 @@ function PlayerView({ game, team, connection, sending, onBuzz }: {
   const [label, icon, tone] = states[button];
   const format = (n: number) => String(n).padStart(2, "0");
   const unit = new Intl.PluralRules("ru").select(team.score);
+  const place = game.standings?.find(row=>row.teamId===team.id);
+  const notice = connection !== "online" ? "" :
+    game.status==="ROUND_BREAK" && place ? place.rank+" место" :
+    game.turnTeamId===team.id ? (game.status==="THEME_SELECTION"?"Выберите тему":"Выберите вопрос") : "";
   const nameClass = team.name.length > 16 ? styles.long : team.name.length > 9 ? styles.medium : "";
 
   return (
@@ -94,12 +99,12 @@ function PlayerView({ game, team, connection, sending, onBuzz }: {
           <small>{unit === "one" ? "очко" : unit === "few" ? "очка" : "очков"}</small>
         </div>
       </header>
-      <div role="timer" className={styles.timer} data-idle={seconds === null}
+      {notice ? <div className={styles.notice} role="status">{notice}</div> : <div role="timer" className={styles.timer} data-idle={seconds === null}
         aria-label={seconds === null ? "Нет отсчёта" : "Осталось секунд: " + seconds}>
         {seconds === null ? "--" : format(Math.floor(seconds / 60))}
         <span>:</span>
         {seconds === null ? "--" : format(seconds % 60)}
-      </div>
+      </div>}
       <div className={styles.zone}>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="48.4" />
@@ -121,6 +126,7 @@ function PlayerView({ game, team, connection, sending, onBuzz }: {
 export function PlayerPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
+  const [privateBet,setPrivateBet]=useState<{gameId:string;id:string;stake?:number}>();
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +179,7 @@ export function PlayerPage() {
     });
     socket.on("connect_error", () => setConnection("offline"));
     socket.on("connect", tryReconnect);
+    socket.on("final:private",setPrivateBet);
     socket.on("game:state", (s: PublicGameState) => {
       if (s.gameId !== gameId) return;
       setConnection("online");
@@ -191,6 +198,7 @@ export function PlayerPage() {
         }
       }
       prevStateRef.current = s;
+      if(s.final)setError("");
       setGameState(s);
     });
     socket.on("error", (e: { message: string }) => {
@@ -203,6 +211,7 @@ export function PlayerPage() {
       socket.off("connect", tryReconnect);
       socket.off("disconnect");
       socket.off("connect_error");
+      socket.off("final:private",setPrivateBet);
       socket.off("game:state");
       socket.off("error");
       socket.disconnect();
@@ -242,7 +251,7 @@ export function PlayerPage() {
   return (
     <main className={styles.page}>
       {team && gameState ? (
-        <PlayerView game={gameState} team={team} connection={connection} sending={sending} onBuzz={handleBuzz} />
+        gameState.status==="FINAL"?<Final g={gameState} phone={team.id} stake={privateBet?.id===team.id&&privateBet.gameId===gameId?privateBet.stake:undefined} offline={connection!=="online"} error={error}/>:<PlayerView game={gameState} team={team} connection={connection} sending={sending} onBuzz={handleBuzz} />
       ) : (
         <form className={styles.join} onSubmit={e => {
           e.preventDefault();

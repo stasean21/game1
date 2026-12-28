@@ -1,3 +1,4 @@
+import {hostFinal,submitFinal,closeWriting} from "./final";
 import { packs } from "./routes/packs";
 import path from "path";
 import fs from "fs";
@@ -95,12 +96,13 @@ app.get("/api/analytics", requireAccount, async (_req, res, next) => {
     const games = await prisma.game.findMany({
       where: { ownerId: res.locals.owner.id }, orderBy: { createdAt: "desc" },
       select: { id:true, title:true, status:true, currentRound:true, createdAt:true,
-        startedAt:true, finishedAt:true, historyJson:true,
+        startedAt:true, finishedAt:true, finalJson:true, historyJson:true,
         teams:{select:{id:true,name:true,size:true,score:true},orderBy:{score:"desc"}},
         scoreEvents:{select:{round:true,teamId:true,delta:true,reason:true,questionId:true,createdAt:true},orderBy:{createdAt:"asc"}}
       }
     });
-    res.json(games.map(({historyJson,scoreEvents,...g}) => ({
+    res.json(games.map(({historyJson,finalJson,scoreEvents,...g}) => ({
+      winnerId: finalJson ? JSON.parse(finalJson).winner : undefined,
       ...g, createdAt:Number(g.createdAt), startedAt:g.startedAt && Number(g.startedAt),
       finishedAt:g.finishedAt && Number(g.finishedAt), history:JSON.parse(historyJson),
       scoreEvents:scoreEvents.map(e => ({...e,createdAt:Number(e.createdAt)}))
@@ -255,6 +257,11 @@ function broadcastGameState(game: Game) {
   const hostRoom = `host:${game.id}`;
   io.to(`game:${game.id}`).except(hostRoom).emit("game:state", getPublicGameState(game));
   io.to(hostRoom).emit("game:state", getHostGameState(game));
+  for (const entry of game.final?.entries ?? []) {
+    const sid=game.teams.find(t=>t.id===entry.id)?.socketId;
+    if(sid && socketTeamMap.get(sid)?.teamId===entry.id)
+      io.to(sid).emit("final:private",{gameId:game.id,id:entry.id,stake:entry.stake});
+  }
 }
 
 function startBuzzerTimer(gameId: string, deadline: number) {
@@ -267,6 +274,13 @@ function startBuzzerTimer(gameId: string, deadline: number) {
     if (questionTimers.get(gameId) !== timer) return;
     questionTimers.delete(gameId);
     const game = await store.getGame(gameId);
+    if(game?.status==="FINAL" && game.final?.phase==="writing" && game.final.deadline===deadline){
+      closeWriting(game);
+      game.updatedAt=Date.now();
+      await persistenceService.saveGame(game);
+      broadcastGameState(game);
+      return;
+    }
     if (!game || game.status !== "BUZZER_OPEN") return;
     console.log(`[timer] question burned by timeout in game ${gameId}`);
     await burnQuestion(game);
@@ -370,6 +384,55 @@ io.on("connection", (socket) => {
     const result = await startGame(game, payload.hostToken, payload.revision);
     if (!result.ok) { socket.emit("error", { code: "START_FAILED", message: result.error }); return; }
     console.log(`[host] started game ${game.id}`);
+    broadcastGameState(game);
+  });
+
+  onGame("host:final",async (payload:{gameId:string;hostToken:string;action:string;version:number;id?:string})=>{
+    const game=await store.getGame(payload.gameId);
+    if(!game || game.hostToken!==payload.hostToken || !hostFinal(game,payload)){
+      socket.emit("error",{code:"FINAL_FAILED",message:"Действие недоступно. Проверьте этап финала."});
+      return;
+    }
+    game.updatedAt=Date.now();
+    await persistenceService.saveGame(game);
+    if(game.final?.deadline)startBuzzerTimer(game.id,game.final.deadline);
+    broadcastGameState(game);
+  });
+
+  onGame("player:final",async (payload:{gameId:string;teamId:string;joinToken:string;action:string;value:unknown},receivedAt)=>{
+    const game=await store.getGame(payload.gameId);
+    const team=game?.teams.find(t=>t.id===payload.teamId);
+    if(!game || !team || team.socketId!==socket.id || team.joinToken!==payload.joinToken ||
+       !submitFinal(game,team.id,payload.action,payload.value,receivedAt)){
+      socket.emit("error",{code:"FINAL_FAILED",message:"Не удалось принять ставку или ответ. Проверьте данные и время."});
+      return;
+    }
+    game.updatedAt=Date.now();
+    await persistenceService.saveGame(game);
+    if(game.final?.phase==="closed")clearBuzzerTimer(game.id);
+    broadcastGameState(game);
+  });
+
+  onGame("host:pickTheme", async (payload: {
+    gameId: string; hostToken: string; round: number; themeId: string; undo: boolean; previous: string[];
+  }) => {
+    const game = await store.getGame(payload.gameId);
+    if (!game || game.hostToken !== payload.hostToken) {
+      socket.emit("error", {code:"UNAUTHORIZED", message:"Нет доступа к игре"});
+      return;
+    }
+    const ids = game.selectedThemeIdsByRound[game.currentRound] ?? [];
+    if (game.status !== "THEME_SELECTION" || payload.round !== game.currentRound ||
+        !Array.isArray(payload.previous) || payload.previous.length !== ids.length ||
+        ids.some((id,i) => payload.previous[i] !== id) ||
+        (payload.undo && (!ids.length || ids[ids.length-1] !== payload.themeId))) {
+      socket.emit("game:state", getHostGameState(game));
+      socket.emit("error", {code:"SELECT_FAILED",message:"Ход уже изменился. Проверьте выбранные темы."});
+      return;
+    }
+    const next = payload.undo ? ids.slice(0,-1) : [...ids,payload.themeId];
+    const result = await selectThemes(game, payload.hostToken, next);
+    if (!result.ok) { socket.emit("error", {code:"SELECT_FAILED", message:result.error}); return; }
     broadcastGameState(game);
   });
 

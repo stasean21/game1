@@ -163,3 +163,10 @@
 @media (prefers-reduced-motion: reduce) {
   .zone button, .zone circle + circle { transition: none; }
 }
+.notice {
+  place-self: center;
+  font-size: min(7cqw, 6cqh);
+  font-weight: 600;
+  color: #0766db;
+  text-align: center;
+}

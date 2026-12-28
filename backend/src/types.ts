@@ -8,6 +8,7 @@ export type GameStatus =
   | "ANSWER_RESULT"
   | "ANSWER_REVEALED"
   | "ROUND_BREAK"
+  | "FINAL"
   | "GAME_OVER";
 
 export type QuestionStatus = "AVAILABLE" | "OPENED" | "ANSWERED" | "BURNED";
@@ -119,6 +120,8 @@ export type QuestionLog = Pick<CurrentQuestionState, "questionId" | "openedAt" |
 };
 
 export type Game = {
+  roundStarterId?: string;
+  final?: import("./final").FinalState;
   packId?: string;
   ownerId?: string;
   startedAt?: number;
@@ -141,6 +144,10 @@ export type Game = {
 };
 
 export type PublicGameState = {
+  final?: FinalView;
+  turnTeamId?: string;
+  nextTeamId?: string;
+  standings?: { teamId: string; rank: number; delta: number }[];
   title: string;
   gameId: string;
   status: GameStatus;
@@ -194,4 +201,18 @@ export type PublicGameState = {
     buzzerStartedAt?: number;
     buzzedAt?: number;
   };
+};
+
+export type FinalView = {
+ phase: "ready"|"ban"|"stake"|"writing"|"closed"|"key"|"reveal"|"rated"|"done";
+ version:number;
+ themes:{id:string;title:string}[];
+ teams:{id:string;staked:boolean;answered:boolean}[];
+ turn?:string;
+ deadline?:number;
+ question?:string;
+ media?:QuestionMedia;
+ solution?:string;
+ shown?:{id:string;stake:number;answer?:string;correct?:boolean};
+ winner?:string;
 };

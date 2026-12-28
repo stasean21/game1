@@ -1,3 +1,4 @@
+import {Final} from "./Final";
 import { ScreenMedia } from "./ScreenMedia";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -5,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { socket } from "../socket";
 import type { PublicGameState } from "../types";
 import {Note} from "./Special";
-import { Avatar, Board, Icon, clock, fmt, outcome } from "./LiveGame";
+import { Turn, Standings, Avatar, Board, Icon, clock, fmt, outcome } from "./LiveGame";
 import { useCountdown } from "../hooks/useCountdown";
 import { useSounds } from "../hooks/useSounds";
 import "../animations.css";
@@ -75,7 +76,7 @@ export function DisplayPage() {
   const media = q?.media;
   const final = g.status === "GAME_OVER";
   const winners = g.teams.filter(
-    (t) => t.score === Math.max(...g.teams.map((v) => v.score)),
+    (t) => g.final?.winner?t.id===g.final.winner:t.score === Math.max(...g.teams.map((v) => v.score)),
   );
   return (
     <div className="audience">
@@ -87,7 +88,7 @@ export function DisplayPage() {
         <span>
           {g.status === "LOBBY"
             ? "Код игры · " + g.gameId
-            : "Раунд " + g.currentRound + " из " + g.roundsCount}
+            : g.final?"Финал":"Раунд " + g.currentRound + " из " + g.roundsCount}
         </span>
       </header>
       <section className={revealed ? "revealed" : ""}>
@@ -100,7 +101,7 @@ export function DisplayPage() {
         )}
         {g.status === "THEME_SELECTION" && (
           <>
-            <h1>Выбор тем</h1>
+            <Turn g={g}/>
             <div className="topics">
               {g.availableThemes.map((t) => (
                 <div
@@ -117,7 +118,7 @@ export function DisplayPage() {
             </div>
           </>
         )}
-        {g.status === "ROUND_BOARD" && <Board g={g} />}
+        {g.status === "ROUND_BOARD" && <><Turn g={g}/><Board g={g} /></>}
         {q && (
           <>
             <div className="topic">
@@ -157,18 +158,20 @@ export function DisplayPage() {
             )}
           </>
         )}
-        {(final || g.status === "ROUND_BREAK") && (
+        {g.status==="FINAL"&&<Final g={g}/>}
+        {g.status==="ROUND_BREAK" && <><div className="topic">Перерыв</div><Standings g={g}/></>}
+        {final && (
           <>
-            <div className="topic">{final ? "Игра завершена" : "Перерыв"}</div>
+            <div className="topic">Игра завершена</div>
             <h1>
-              {winners.length > 1 ? "Ничья" : final ? "Победитель" : "Лидер"} ·{" "}
+              {winners.length > 1 ? "Ничья" : "Победитель"} ·{" "}
               {winners.map((t) => t.name).join(", ")}
             </h1>
             <div className="result">{fmt(winners[0]?.score ?? 0)}</div>
           </>
         )}
       </section>
-      <footer>
+      {g.status!=="ROUND_BREAK" && <footer>
         {g.teams.map((t, i) => (
           <div
             className={
@@ -182,7 +185,7 @@ export function DisplayPage() {
             <b>{fmt(t.score)}</b>
           </div>
         ))}
-      </footer>
+      </footer>}
     </div>
   );
 }

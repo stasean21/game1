@@ -39,6 +39,7 @@ type Log = {
   outcome: keyof typeof outcomes;
 };
 type Game = {
+  winnerId?: string;
   id: string;
   title: string;
   status: string;
@@ -831,7 +832,7 @@ function Report({ g, close }: { g: Game; close: () => void }) {
       ...g.scoreEvents.flatMap((e) => e.round ?? []),
     ]),
   ].sort();
-  const winners = g.teams.filter((t) => t.score === g.teams[0].score);
+  const winners = g.teams.filter((t) => g.winnerId ? t.id === g.winnerId : t.score === g.teams[0].score);
   return (
     <dialog ref={ref} onClose={close} aria-label="Отчёт об игре">
       <div className="row">
@@ -868,8 +869,8 @@ function Report({ g, close }: { g: Game; close: () => void }) {
       {rounds.map((r) => (
         <details className="review" key={r}>
           <summary>
-            Раунд {r} · вопросов закрыто{" "}
-            {g.history.filter((q) => q.round === r).length}
+            {r === 4 ? "Финал · изменение счёта" :
+              <>Раунд {r} · вопросов закрыто {g.history.filter((q) => q.round === r).length}</>}
           </summary>
           <div className="ranking">
             {g.teams.map((t, i) => (

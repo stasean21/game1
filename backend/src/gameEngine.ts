@@ -1,3 +1,5 @@
+import {prepareFinal,finalView} from "./final";
+import { enterSelection, roundView } from "./rounds";
 import { decide, part, startClock, type Decision } from "./special";
 import { modes } from "./gameValidation";
 import { store } from "./store";
@@ -144,17 +146,6 @@ export async function createGame(title: string, allThemes: Game["allThemes"], ow
 }
 
 // ── Игровой процесс ──────────────────────────────────────────────────────────
-
-function enterSelection(game: Game) {
-  game.status = "THEME_SELECTION";
-  if (game.packId && game.allThemes.length !== 20) {
-    // Если ведущий заменил тему, не предлагать её повторно в следующем раунде.
-    game.selectedThemeIdsByRound[game.currentRound] = game.allThemes
-      .filter(t => !game.usedThemeIds.includes(t.id))
-      .slice(0, game.settings.themesPerRound)
-      .map(t => t.id);
-  }
-}
 
 export async function startGame(game: Game, hostToken: string, revision?: string): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
@@ -414,6 +405,7 @@ export async function removeTeam(game: Game, hostToken: string, teamId: string):
 export async function adjustScore(game: Game, hostToken: string, teamId: string, delta: number): Promise<Result> {
   const authErr = verifyHost(game, hostToken);
   if (authErr) return authErr;
+  if(game.final)return err("В финале счёт меняется при оценке ответа");
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return err("Команда не найдена");
   const stake = game.currentQuestionState?.leader===teamId && game.status==="BUZZER_OPEN" ? game.currentQuestionState.stake??0 : 0;
@@ -458,6 +450,7 @@ export async function reviewQuestion(game: Game, hostToken: string, questionId: 
     }
     game.currentQuestionState = undefined;
     game.status = nextStatusAfterQuestion(game);
+    if (game.status === "GAME_OVER") prepareFinal(game);
     if (game.status === "GAME_OVER") game.finishedAt = Date.now();
   } else {
     return err("Действие недоступно на этом этапе");
@@ -541,6 +534,8 @@ export function getPublicGameState(game: Game): PublicGameState {
     .map((t) => ({ id: t.id, title: t.title }));
 
   return {
+    ...roundView(game),
+    final:finalView(game),
     gameId: game.id,
     title: game.title,
     status: game.status,

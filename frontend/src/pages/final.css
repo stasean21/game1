@@ -1,0 +1,115 @@
+.finalPanel,
+.finalPanel form,
+.finalPanel label,
+.finalPanel .submission {
+  display: grid;
+  gap: 14px;
+  text-align: center;
+  align-content: center;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.finalPanel {
+  width: min(100%, 680px);
+  margin: auto;
+  padding: 16px;
+  box-sizing: border-box;
+  font:
+    500 18px/1.26 "SF Pro Display",
+    system-ui,
+    sans-serif;
+  color: #181b24;
+  color-scheme: light;
+}
+.finalPanel.handset {
+  min-height: 100%;
+  gap: 22px;
+  background: white;
+  border-radius: 28px;
+  padding: 26px 20px;
+  width: min(100%, 440px);
+}
+.finalPanel strong {
+  font-size: clamp(23px, 2.4vw, 36px);
+  letter-spacing: -0.03em;
+}
+.finalPanel .accent {
+  color: #0671ed;
+}
+.finalPanel small {
+  color: #647087;
+  font-size: 16px;
+}
+.finalPanel .entry,
+.finalPanel .submission,
+.finalPanel input,
+.finalPanel textarea,
+.finalPanel select,
+.finalPanel button {
+  font: inherit;
+  padding: 15px;
+  background: #f1f4f9;
+  color: inherit;
+  border: 0;
+  border-radius: 15px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+}
+.finalPanel .entry,
+.finalPanel .verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.finalPanel button {
+  cursor: pointer;
+  font-weight: 600;
+  white-space: normal;
+}
+.finalPanel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.finalPanel button.primary {
+  background: #066fea;
+  color: white;
+}
+.finalPanel .verdict button {
+  background: #e2f8ec;
+  color: #107443;
+  flex: 1 1 190px;
+}
+.finalPanel .verdict button + button {
+  background: #ffedef;
+  color: #ca1b31;
+}
+.finalPanel textarea {
+  min-height: 110px;
+}
+.finalPanel input {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 32px;
+}
+.finalPanel img,
+.finalPanel video,
+.finalPanel audio {
+  max-width: 100%;
+  max-height: 24vh;
+  margin: auto;
+}
+.audience .finalPanel {
+  font-size: clamp(18px, 2vw, 34px);
+  width: min(100%, 1000px);
+  max-height: 100%;
+  overflow: auto;
+  align-content: safe center;
+}
+.finalPanel [role="alert"] {
+  color: #bf1e32;
+}

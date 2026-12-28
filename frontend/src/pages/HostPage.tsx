@@ -28,7 +28,6 @@ export function HostPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [localSelectedIds, setLocalSelectedIds] = useState<string[]>([]);
   const timeLeft = useCountdown(gameState?.currentQuestion?.deadline);
 
   // Список сохранённых игр (null = ещё не загружен)
@@ -41,13 +40,11 @@ export function HostPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const selectionInitialised = useRef(false);
   const hostTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     setError(null);
     setConnected(false);
-    selectionInitialised.current = false;
     function joinRoom() {
       if (!gameId) {
         setConnected(true);
@@ -63,7 +60,6 @@ export function HostPage() {
     }
     socket.on("connect", joinRoom);
     socket.on("disconnect", () => {
-      selectionInitialised.current = false;
       setConnected(false);
       setCreating(false);
     });
@@ -71,13 +67,6 @@ export function HostPage() {
       if (s.gameId !== gameId) return;
       setConnected(true);
       setGameState(s);
-      if (s.status === "THEME_SELECTION" && !selectionInitialised.current) {
-        setLocalSelectedIds(s.currentRoundThemes.map((t) => t.id));
-        selectionInitialised.current = true;
-      }
-      if (s.status !== "THEME_SELECTION") {
-        selectionInitialised.current = false;
-      }
     });
     socket.on("error", (e: { message: string }) => setError(e.message));
 
@@ -203,21 +192,12 @@ export function HostPage() {
   function handleToggleTheme(themeId: string) {
     if (!gameId || !hostTokenRef.current || !connected || !socket.connected)
       return;
-    const maxThemes = gameState?.availableThemes.length
-      ? Math.min(5, gameState.availableThemes.length)
-      : 5;
-
-    const next = localSelectedIds.includes(themeId)
-      ? localSelectedIds.filter((id) => id !== themeId)
-      : localSelectedIds.length < maxThemes
-        ? [...localSelectedIds, themeId]
-        : localSelectedIds;
-
-    setLocalSelectedIds(next);
-    socket.emit("host:selectThemes", {
-      gameId,
-      hostToken: hostTokenRef.current,
-      themeIds: next,
+    if (gameState?.status !== "THEME_SELECTION") return;
+    setError(null);
+    const previous = gameState.currentRoundThemes.map(t => t.id);
+    socket.emit("host:pickTheme", {
+      gameId, hostToken: hostTokenRef.current, round: gameState.currentRound,
+      previous, themeId, undo: previous.includes(themeId),
     });
   }
 
@@ -375,6 +355,11 @@ export function HostPage() {
   if (gameState.status !== "LOBBY") {
     return (
       <LiveGame
+        onFinal={(action,id)=>{
+          if(!socket.connected)return;
+          setError(null);
+          socket.emit("host:final",{gameId,hostToken:hostTokenRef.current,action,id,version:gameState.final?.version});
+        }}
         g={gameState}
         connected={connected}
         error={error}
@@ -391,7 +376,7 @@ export function HostPage() {
         }}
         review={review}
         toggle={handleToggleTheme}
-        selected={localSelectedIds}
+        selected={gameState.currentRoundThemes.map(t => t.id)}
         start={handleStartRound}
         next={handleNextRound}
         again={handleNewGame}
